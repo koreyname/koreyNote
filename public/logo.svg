@@ -1,0 +1,26 @@
+<svg width="256" height="256" viewBox="0 0 256 256" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="纸笺 PaperNote Logo">
+  <!-- Warm paper rounded canvas -->
+  <rect x="12" y="12" width="232" height="232" rx="52" fill="#FAF7F2" stroke="#E4DDD1" stroke-width="6"/>
+
+  <!-- Soft inner sheet shadow -->
+  <rect x="64" y="54" width="132" height="154" rx="18" fill="#EFE8DC"/>
+
+  <!-- Main note sheet -->
+  <path d="M58 62C58 53.1634 65.1634 46 74 46H148L192 90V188C192 196.837 184.837 204 176 204H74C65.1634 204 58 196.837 58 188V62Z" fill="#FFFEFB" stroke="#D4CBBD" stroke-width="4" stroke-linejoin="round"/>
+
+  <!-- Folded top-right corner -->
+  <path d="M148 46V78C148 84.6274 153.373 90 160 90H192L148 46Z" fill="#EAE2D6" stroke="#D4CBBD" stroke-width="4" stroke-linejoin="round"/>
+
+  <!-- Subtle ruled manuscript lines -->
+  <line x1="84" y1="106" x2="146" y2="106" stroke="#CFC5B5" stroke-width="6" stroke-linecap="round"/>
+  <line x1="84" y1="130" x2="164" y2="130" stroke="#DDD5C8" stroke-width="6" stroke-linecap="round"/>
+  <line x1="84" y1="154" x2="128" y2="154" stroke="#DDD5C8" stroke-width="6" stroke-linecap="round"/>
+
+  <!-- Pine-ink fountain nib accent -->
+  <g transform="translate(154 156) rotate(-40)">
+    <path d="M0 -34L17 0L7 22H-7L-17 0L0 -34Z" fill="#2A5C5A"/>
+    <line x1="0" y1="-34" x2="0" y2="-3" stroke="#FAF7F2" stroke-width="3.2" stroke-linecap="round"/>
+    <circle cx="0" cy="-1" r="4.5" fill="#FAF7F2"/>
+    <rect x="-8.5" y="21" width="17" height="7" rx="2.5" fill="#214B49"/>
+  </g>
+</svg>
