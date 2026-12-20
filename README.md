@@ -1,7 +1,7 @@
 <div align="center">
-  <img src="public/logo.svg" alt="纸笺 PaperNote Logo" width="108" height="108" />
+  <img src="public/logo.svg" alt="小镇笔记 TownNote Logo" width="108" height="108" />
 
-  <h1>纸笺 · PaperNote</h1>
+  <h1>小镇笔记 · TownNote</h1>
 
   <p>
     现代、极简、暖纸护眼风格的在线 Markdown 笔记工作台。<br />
@@ -25,7 +25,7 @@
 
 ### 第 1 步：在 Google Drive 创建笔记根目录
 
-1. 打开 [Google Drive](https://drive.google.com/)，新建一个文件夹（例如 `PaperNote`）。
+1. 打开 [Google Drive](https://drive.google.com/)，新建一个文件夹（例如 `TownNote`）。
 2. 进入该文件夹，查看浏览器地址栏 URL：
    ```text
    https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUvWxYz123456
@@ -263,9 +263,9 @@ function buildTree(folder) {
    https://script.google.com/macros/s/AKfycb.../exec
    ```
 
-### 第 4 步：在纸笺中填写配置
+### 第 4 步：在小镇笔记中填写配置
 
-1. 打开「纸笺 PaperNote」，首次访问会自动弹出 **「连接设置」** 弹窗（也可点击左侧边栏底部 **「设置」** 打开）。
+1. 打开「小镇笔记 TownNote」，首次访问会自动弹出 **「连接设置」** 弹窗（也可点击左侧边栏底部 **「设置」** 打开）。
 2. 填入 **接口地址（API URL）**（第 3 步的 `/exec` 地址）和 **访问密码（Secret Token）**（第 2 步自定义的密钥）。
 3. 点击 **「保存并连接」**，连接成功后自动拉取你的 Google Drive 目录树。
 

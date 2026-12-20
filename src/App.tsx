@@ -438,7 +438,7 @@ export default function App() {
         });
         pushToast('success', `已导出「${filename}」`, 3200);
       } catch (err) {
-        console.error('[PaperNote] PDF export failed:', err);
+        console.error('[TownNote] PDF export failed:', err);
         const message = err instanceof Error ? err.message : 'PDF 生成失败，请稍后重试';
         pushToast('error', `导出失败：${message}`, 5000);
       } finally {

@@ -1,9 +1,9 @@
 export const WELCOME_NOTE_ID = '__welcome_note__';
-export const WELCOME_NOTE_NAME = '欢迎使用纸笺.md';
+export const WELCOME_NOTE_NAME = '欢迎使用小镇笔记.md';
 
-export const WELCOME_MARKDOWN = `# 欢迎使用纸笺（PaperNote）
+export const WELCOME_MARKDOWN = `# 欢迎使用小镇笔记（TownNote）
 
-纸笺现已升级为语雀风格的**所见即所得实时编辑器**。在温润护眼的暖纸画布上直接书写，所见即最终排版；需要查看原文时，可随时点击右上角切换为「源码模式」。
+小镇笔记现已升级为语雀风格的**所见即所得实时编辑器**。在温润护眼的暖纸画布上直接书写，所见即最终排版；需要查看原文时，可随时点击右上角切换为「源码模式」。
 
 > **当前处于示例预览模式**。点击左侧边栏底部的「设置」填入你的 \`API URL\` 与 \`Secret Token\`，即可同步 Google Drive 目录并解锁 PNG/JPG 图片与 MP4 视频上传能力。
 

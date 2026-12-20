@@ -273,9 +273,9 @@ export function Sidebar({
             className="flex items-baseline gap-2 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-paper-accent/50 rounded-md px-1 py-0.5"
           >
             <span className="font-serif text-[18px] font-semibold tracking-tight text-paper-ink">
-              纸笺
+              小镇笔记
             </span>
-            <span className="text-[12px] text-paper-faint font-normal">PaperNote</span>
+            <span className="text-[12px] text-paper-faint font-normal">TownNote</span>
           </button>
 
           <button
@@ -365,7 +365,7 @@ export function Sidebar({
                 }`}
               >
                 <FileText className="w-3.5 h-3.5 text-paper-accent shrink-0" />
-                <span className="truncate">欢迎使用纸笺.md</span>
+                <span className="truncate">欢迎使用小镇笔记.md</span>
               </button>
 
               <div className="mx-1 mt-2 p-3.5 rounded-xl bg-paper-elevated/70 border border-paper-border text-xs text-paper-muted leading-relaxed">
