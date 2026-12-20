@@ -22,10 +22,26 @@ export function extractHeadings(markdown: string): OutlineHeading[] {
   const counts = new Map<string, number>();
   let inFence = false;
   let fenceChar = '';
+  let inStyle = false;
 
   for (let i = 0; i < lines.length; i++) {
     const rawLine = lines[i];
     const trimmed = rawLine.trim();
+
+    if (!inFence) {
+      if (inStyle) {
+        if (/<\/style\s*>/i.test(trimmed)) {
+          inStyle = false;
+        }
+        continue;
+      }
+      if (/^<style(?:\s|>)/i.test(trimmed)) {
+        if (!/<\/style\s*>/i.test(trimmed)) {
+          inStyle = true;
+        }
+        continue;
+      }
+    }
 
     const fenceMatch = trimmed.match(/^(`{3,}|~{3,})/);
     if (fenceMatch) {
@@ -47,6 +63,7 @@ export function extractHeadings(markdown: string): OutlineHeading[] {
       const text = headingMatch[2]
         .replace(/!\[([^\]]*)\]\([^)]+\)/g, '$1')
         .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+        .replace(/<\/?[a-zA-Z][^>]*>/g, '')
         .replace(/`([^`]+)`/g, '$1')
         .replace(/(\*\*|__|\*|_|~~)/g, '')
         .trim();
@@ -77,13 +94,16 @@ export function computeTextStats(markdown: string): TextStats {
     return { words: 0, chars: 0, lines: 1, readMinutes: 1 };
   }
   const lines = markdown.split(/\r?\n/).length;
-  const chars = markdown.replace(/\r?\n/g, '').length;
+  const plainText = markdown
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '')
+    .replace(/<\/?[a-zA-Z][^>]*>/g, '');
+  const chars = plainText.replace(/\r?\n/g, '').length;
 
-  // 移除代码块标记和纯符号后统计中文字符 + 英文/数字词数
-  const cjkMatches = markdown.match(/[\u4e00-\u9fff\u3400-\u4dbf\u3040-\u30ff\uac00-\ud7af]/g);
+  // 移除 HTML 标签和纯符号后统计中文字符 + 英文/数字词数
+  const cjkMatches = plainText.match(/[\u4e00-\u9fff\u3400-\u4dbf\u3040-\u30ff\uac00-\ud7af]/g);
   const cjkCount = cjkMatches ? cjkMatches.length : 0;
 
-  const withoutCjk = markdown.replace(
+  const withoutCjk = plainText.replace(
     /[\u4e00-\u9fff\u3400-\u4dbf\u3040-\u30ff\uac00-\ud7af]/g,
     ' '
   );

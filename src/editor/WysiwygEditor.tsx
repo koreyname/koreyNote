@@ -1,5 +1,4 @@
 import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight';
-import Image from '@tiptap/extension-image';
 import Placeholder from '@tiptap/extension-placeholder';
 import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table';
 import TaskItem from '@tiptap/extension-task-item';
@@ -18,13 +17,29 @@ import {
   useRef,
   useState,
 } from 'react';
+import { HtmlCodeModal, type HtmlEditPayload } from '../components/HtmlCodeModal';
 import { ImageLightbox, type LightboxImage } from '../components/ImageLightbox';
 import { MathModal } from '../components/MathModal';
 import type { OutlineHeading, UploadedAsset } from '../types';
+import { HTML_SCOPE_CLASS } from '../utils/htmlSanitizer';
 import { slugifyHeading } from '../utils/markdown';
 import { CodeBlockView } from './CodeBlockView';
 import { EditorReadOnlyContext } from './EditorReadOnlyContext';
 import { EditorToolbar } from './EditorToolbar';
+import {
+  AlignedBlock,
+  DetailsBlock,
+  HtmlBlockImage,
+  HtmlCssBlock,
+  HtmlHighlight,
+  HtmlImage,
+  HtmlInlineImage,
+  HtmlLineBreak,
+  HtmlStyleBlock,
+  HtmlSubscript,
+  HtmlSuperscript,
+  HtmlTextStyle,
+} from './HtmlCompatExtensions';
 import { MathBlock, MathInline, type MathEditPayload } from './MathNodes';
 import { SLASH_COMMANDS, SlashCommandMenu, type SlashCommandItem } from './SlashCommandMenu';
 import { TableFloatingBar } from './TableFloatingBar';
@@ -71,6 +86,13 @@ interface MathModalState {
   mode: 'inline' | 'block';
   initialLatex: string;
   isNew: boolean;
+  pos?: number;
+}
+
+interface HtmlModalState {
+  open: boolean;
+  kind: 'html' | 'css';
+  initialCode: string;
   pos?: number;
 }
 
@@ -123,6 +145,11 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
       initialLatex: '',
       isNew: true,
     });
+    const [htmlModal, setHtmlModal] = useState<HtmlModalState>({
+      open: false,
+      kind: 'html',
+      initialCode: '',
+    });
 
     useEffect(() => {
       onUploadFilesRef.current = onUploadFiles;
@@ -165,6 +192,17 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
         mode: payload.kind,
         initialLatex: payload.latex,
         isNew: false,
+        pos: typeof pos === 'number' ? pos : undefined,
+      });
+    }, []);
+
+    const handleEditHtml = useCallback((payload: HtmlEditPayload) => {
+      if (readOnlyRef.current) return;
+      const pos = payload.getPos();
+      setHtmlModal({
+        open: true,
+        kind: payload.kind,
+        initialCode: payload.code,
         pos: typeof pos === 'number' ? pos : undefined,
       });
     }, []);
@@ -368,7 +406,7 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
         }),
         Markdown,
         CustomCodeBlock,
-        Image.configure({
+        HtmlImage.configure({
           inline: false,
           allowBase64: false,
           HTMLAttributes: {
@@ -376,6 +414,17 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
             referrerpolicy: 'no-referrer',
           },
         }),
+        HtmlBlockImage,
+        HtmlInlineImage,
+        HtmlTextStyle,
+        HtmlHighlight,
+        HtmlSubscript,
+        HtmlSuperscript,
+        HtmlLineBreak,
+        AlignedBlock,
+        DetailsBlock,
+        HtmlStyleBlock.configure({ onEditHtml: handleEditHtml }),
+        HtmlCssBlock.configure({ onEditHtml: handleEditHtml }),
         Table.configure({
           resizable: false,
         }),
@@ -393,7 +442,7 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
         MathInline.configure({ onEditMath: handleEditMath }),
         MathBlock.configure({ onEditMath: handleEditMath }),
       ],
-      [handleEditMath]
+      [handleEditMath, handleEditHtml]
     );
 
     const editor = useEditor({
@@ -535,6 +584,7 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
         setTablePos(null);
         setDragOver(false);
         setMathModal((prev) => (prev.open ? { ...prev, open: false } : prev));
+        setHtmlModal((prev) => (prev.open ? { ...prev, open: false } : prev));
       } else {
         setLightboxImage(null);
       }
@@ -663,6 +713,45 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
       setMathModal((prev) => ({ ...prev, open: false }));
     };
 
+    const handleConfirmHtml = (code: string) => {
+      if (!editor || typeof htmlModal.pos !== 'number') return;
+      const targetPos = htmlModal.pos;
+      const attrKey = htmlModal.kind === 'css' ? 'css' : 'html';
+      editor
+        .chain()
+        .focus()
+        .command(({ tr }) => {
+          const node = tr.doc.nodeAt(targetPos);
+          if (node) {
+            if (!code) {
+              tr.delete(targetPos, targetPos + node.nodeSize);
+            } else {
+              tr.setNodeMarkup(targetPos, undefined, { ...node.attrs, [attrKey]: code });
+            }
+          }
+          return true;
+        })
+        .run();
+      setHtmlModal((prev) => ({ ...prev, open: false }));
+    };
+
+    const handleDeleteHtml = () => {
+      if (!editor || typeof htmlModal.pos !== 'number') return;
+      const targetPos = htmlModal.pos;
+      editor
+        .chain()
+        .focus()
+        .command(({ tr }) => {
+          const node = tr.doc.nodeAt(targetPos);
+          if (node) {
+            tr.delete(targetPos, targetPos + node.nodeSize);
+          }
+          return true;
+        })
+        .run();
+      setHtmlModal((prev) => ({ ...prev, open: false }));
+    };
+
     const handleCanvasClick = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
       if (!readOnlyRef.current) return;
       const target = e.target;
@@ -765,7 +854,7 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
           <EditorReadOnlyContext.Provider value={readOnly}>
             <div
               onClick={handleCanvasClick}
-              className={`max-w-[74ch] mx-auto ${readOnly ? 'tiptap-readonly' : ''}`}
+              className={`max-w-[74ch] mx-auto ${HTML_SCOPE_CLASS} ${readOnly ? 'tiptap-readonly' : ''}`}
             >
               <EditorContent editor={editor} />
             </div>
@@ -806,6 +895,18 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
             onConfirm={handleConfirmMath}
             onDelete={!mathModal.isNew ? handleDeleteMath : undefined}
             onClose={() => setMathModal((prev) => ({ ...prev, open: false }))}
+          />
+        )}
+
+        {/* HTML / CSS live-edit modal */}
+        {!readOnly && (
+          <HtmlCodeModal
+            open={htmlModal.open}
+            kind={htmlModal.kind}
+            initialCode={htmlModal.initialCode}
+            onConfirm={handleConfirmHtml}
+            onDelete={handleDeleteHtml}
+            onClose={() => setHtmlModal((prev) => ({ ...prev, open: false }))}
           />
         )}
 

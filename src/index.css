@@ -839,6 +839,109 @@ body {
   outline: none;
 }
 
+/* HTML compatibility marks & blocks (Warm Paper & Dark Mode) */
+.tiptap-editor-prose u {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+}
+
+.tiptap-editor-prose mark.tiptap-mark {
+  background-color: #F6E6B8;
+  color: inherit;
+  padding: 0.08em 0.28em;
+  border-radius: 4px;
+}
+
+.dark .tiptap-editor-prose mark.tiptap-mark {
+  background-color: #4B3E1D;
+}
+
+.tiptap-editor-prose span[data-html-bg="true"] {
+  padding: 0.05em 0.25em;
+  border-radius: 4px;
+}
+
+.tiptap-editor-prose sub,
+.tiptap-editor-prose sup {
+  font-size: 0.76em;
+  line-height: 0;
+  position: relative;
+  vertical-align: baseline;
+}
+
+.tiptap-editor-prose sup {
+  top: -0.45em;
+}
+
+.tiptap-editor-prose sub {
+  bottom: -0.22em;
+}
+
+.tiptap-editor-prose .tiptap-aligned-block {
+  margin: 0.9rem 0;
+}
+
+.tiptap-editor-prose .tiptap-aligned-block > *:first-child {
+  margin-top: 0;
+}
+
+.tiptap-editor-prose .tiptap-aligned-block > *:last-child {
+  margin-bottom: 0;
+}
+
+.tiptap-editor-prose .tiptap-aligned-block[data-align="center"] img {
+  margin-inline: auto;
+}
+
+.tiptap-editor-prose .tiptap-aligned-block[data-align="right"] img {
+  margin-left: auto;
+  margin-right: 0;
+}
+
+.tiptap-editor-prose .tiptap-details-body > *:first-child {
+  margin-top: 0;
+}
+
+.tiptap-editor-prose .tiptap-details-body > *:last-child {
+  margin-bottom: 0;
+}
+
+/* Prevent default PaperNote prose rules from clobbering custom HTML/CSS cards
+   while keeping specificity at (0,2,0) so scoped <style> (0,2,1+) and inline style (1,0,0,0) always win */
+.tiptap-editor-prose .tiptap-html-css-content :where(h1, h2, h3, h4, h5, h6) {
+  color: inherit;
+  border-bottom: 0;
+  padding-bottom: 0;
+  font-family: inherit;
+}
+
+.tiptap-editor-prose .tiptap-html-css-content :where(p, blockquote, table, th, td, img) {
+  color: inherit;
+}
+
+.tiptap-editor-prose .tiptap-html-css-content :where(blockquote) {
+  background-color: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+}
+
+.tiptap-editor-prose .tiptap-html-css-content :where(table) {
+  table-layout: auto;
+  border-radius: 0;
+}
+
+.tiptap-editor-prose .tiptap-html-css-content :where(th) {
+  background-color: transparent;
+}
+
+.tiptap-editor-prose .tiptap-html-css-content :where(img) {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+}
+
 /* Smooth subtle animations */
 @keyframes fadeSlideIn {
   from {
