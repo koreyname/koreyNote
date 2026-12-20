@@ -252,7 +252,7 @@ export function Sidebar({
     <>
       {/* Mobile drawer backdrop (< 768px) */}
       <div
-        className={`fixed inset-0 z-30 bg-black/30 dark:bg-black/55 md:hidden transition-opacity duration-200 ${
+        className={`print:hidden fixed inset-0 z-30 bg-black/30 dark:bg-black/55 md:hidden transition-opacity duration-200 ${
           open ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
         }`}
         onClick={onCollapse}
@@ -261,7 +261,7 @@ export function Sidebar({
 
       <aside
         aria-label="笔记目录侧边栏"
-        className={`fixed md:static inset-y-0 left-0 z-40 h-full w-[min(288px,84vw)] md:w-[272px] shrink-0 bg-paper-sidebar border-r border-paper-border flex flex-col safe-pt safe-pl transition-transform duration-200 ease-out shadow-xl md:shadow-none ${
+        className={`print:hidden fixed md:static inset-y-0 left-0 z-40 h-full w-[min(288px,84vw)] md:w-[272px] shrink-0 bg-paper-sidebar border-r border-paper-border flex flex-col safe-pt safe-pl transition-transform duration-200 ease-out shadow-xl md:shadow-none ${
           open ? 'translate-x-0' : '-translate-x-full md:hidden'
         }`}
       >

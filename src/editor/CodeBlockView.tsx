@@ -77,39 +77,44 @@ export function CodeBlockView({ node, updateAttributes }: NodeViewProps) {
             {displayLabel}
           </span>
         ) : (
-          <div className="relative inline-flex items-center">
-            <select
-              value={normalizedLang}
-              onChange={(e) => updateAttributes({ language: e.target.value || null })}
-              aria-label="选择代码语言"
-              className="appearance-none bg-transparent pl-1.5 pr-6 py-0.5 rounded-md font-mono text-[12px] text-paper-muted hover:text-paper-ink hover:bg-paper-hover focus:outline-none focus:ring-1 focus:ring-paper-accent/50 cursor-pointer transition-colors"
-            >
-              {LANGUAGE_OPTIONS.map((opt) => (
-                <option
-                  key={opt.value || 'plain'}
-                  value={opt.value}
-                  className="bg-paper-elevated text-paper-ink"
-                >
-                  {opt.label}
-                </option>
-              ))}
-              {!hasOption && normalizedLang && (
-                <option value={normalizedLang} className="bg-paper-elevated text-paper-ink">
-                  {normalizedLang}
-                </option>
-              )}
-            </select>
-            <ChevronDown
-              className="w-3 h-3 pointer-events-none absolute right-1.5 text-paper-faint"
-              aria-hidden="true"
-            />
-          </div>
+          <>
+            <span className="hidden print:inline pl-1.5 py-0.5 font-mono text-[12px] text-paper-muted">
+              {displayLabel}
+            </span>
+            <div className="relative inline-flex items-center print:hidden">
+              <select
+                value={normalizedLang}
+                onChange={(e) => updateAttributes({ language: e.target.value || null })}
+                aria-label="选择代码语言"
+                className="appearance-none bg-transparent pl-1.5 pr-6 py-0.5 rounded-md font-mono text-[12px] text-paper-muted hover:text-paper-ink hover:bg-paper-hover focus:outline-none focus:ring-1 focus:ring-paper-accent/50 cursor-pointer transition-colors"
+              >
+                {LANGUAGE_OPTIONS.map((opt) => (
+                  <option
+                    key={opt.value || 'plain'}
+                    value={opt.value}
+                    className="bg-paper-elevated text-paper-ink"
+                  >
+                    {opt.label}
+                  </option>
+                ))}
+                {!hasOption && normalizedLang && (
+                  <option value={normalizedLang} className="bg-paper-elevated text-paper-ink">
+                    {normalizedLang}
+                  </option>
+                )}
+              </select>
+              <ChevronDown
+                className="w-3 h-3 pointer-events-none absolute right-1.5 text-paper-faint"
+                aria-hidden="true"
+              />
+            </div>
+          </>
         )}
 
         <button
           type="button"
           onClick={() => void handleCopy()}
-          className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md hover:bg-paper-hover hover:text-paper-ink transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          className="print:hidden inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md hover:bg-paper-hover hover:text-paper-ink transition-colors whitespace-nowrap shrink-0 cursor-pointer"
         >
           {copied ? (
             <>

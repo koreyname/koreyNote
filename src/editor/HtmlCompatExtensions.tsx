@@ -1,4 +1,12 @@
-import { Extension, Mark, Node, mergeAttributes, type JSONContent } from '@tiptap/core';
+import {
+  Extension,
+  Mark,
+  Node,
+  markInputRule,
+  markPasteRule,
+  mergeAttributes,
+  type JSONContent,
+} from '@tiptap/core';
 import Image from '@tiptap/extension-image';
 import {
   NodeViewContent,
@@ -407,6 +415,259 @@ function mergeMarkIntoNodes(
     return node;
   });
 }
+
+// ============================================================================
+// 0. HtmlCode Mark (Inline `code` that cleanly unwraps Yuque <font> wrappers)
+// ============================================================================
+
+const CODE_INPUT_FINDER = (text: string) => {
+  const match = /`([^`]+)`(?!`)$/.exec(text);
+  if (!match) return null;
+  if (match.index > 0 && text[match.index - 1] === '`') return null;
+  return {
+    index: match.index,
+    text: match[0],
+    replaceWith: match[1],
+  };
+};
+
+const CODE_PASTE_FINDER = (text: string) => {
+  const regex = /`([^`]+)`(?!`)/g;
+  const matches: Array<{ index: number; text: string; replaceWith: string }> = [];
+  let match: RegExpExecArray | null;
+  while ((match = regex.exec(text)) !== null) {
+    if (match.index > 0 && text[match.index - 1] === '`') continue;
+    matches.push({
+      index: match.index,
+      text: match[0],
+      replaceWith: match[1],
+    });
+  }
+  return matches;
+};
+
+function shortestUnusedBacktickRun(text: string): number {
+  const runs = new Set((text.match(/`+/g) || []).map((run) => run.length));
+  let length = 1;
+  while (runs.has(length)) length += 1;
+  return length;
+}
+
+/**
+ * Unwraps Yuque/WYSIWYG-exported `<font>...</font>` wrappers (and pure-black
+ * default-ink `<span style="color:rgb(0,0,0);">...</span>` wrappers) that end
+ * up literally inside Markdown inline backticks like:
+ *   `<font style="color:rgb(0, 0, 0);">ovo_map.ckpt</font>`
+ * Leaves ordinary HTML code examples (`<div>`, `<script>`, `<span>` without
+ * default black color, etc.) completely untouched.
+ */
+export function unwrapExportedFontInCodespan(rawText: string): Array<{
+  text: string;
+  color: string | null;
+  backgroundColor: string | null;
+}> {
+  if (!rawText || !/<(?:font|span)(?=\s|>)/i.test(rawText)) {
+    return [{ text: rawText, color: null, backgroundColor: null }];
+  }
+
+  const segments: Array<{ text: string; color: string | null; backgroundColor: string | null }> = [];
+  let i = 0;
+  let plainBuf = '';
+
+  const flushPlain = () => {
+    if (plainBuf) {
+      segments.push({ text: plainBuf, color: null, backgroundColor: null });
+      plainBuf = '';
+    }
+  };
+
+  while (i < rawText.length) {
+    const slice = rawText.slice(i);
+    if (slice[0] === '<') {
+      const matched = matchBalancedTag(slice, ['font', 'span'], { allowBlankLines: true });
+      if (matched) {
+        const parsed = extractInlineStyles(matched.attrs, matched.tagName);
+        const isFontTag = matched.tagName === 'font';
+        const isDefaultBlackSpan =
+          matched.tagName === 'span' &&
+          !parsed.color &&
+          !parsed.backgroundColor &&
+          !parsed.className &&
+          !parsed.extraStyle &&
+          /\bstyle\s*=/i.test(matched.attrs) &&
+          /(?:^|[;\s"'])color\s*:/i.test(matched.attrs);
+
+        if (isFontTag || isDefaultBlackSpan) {
+          const innerSegments = unwrapExportedFontInCodespan(matched.inner);
+          flushPlain();
+          for (const seg of innerSegments) {
+            segments.push({
+              text: seg.text,
+              color: seg.color || parsed.color,
+              backgroundColor: seg.backgroundColor || parsed.backgroundColor,
+            });
+          }
+          i += matched.raw.length;
+          continue;
+        }
+      }
+    }
+
+    plainBuf += rawText[i];
+    i += 1;
+  }
+
+  flushPlain();
+  if (segments.length === 0) {
+    return [{ text: '', color: null, backgroundColor: null }];
+  }
+
+  // Merge adjacent segments that share identical color styling
+  const merged: typeof segments = [];
+  for (const seg of segments) {
+    if (!seg.text) continue;
+    const prev = merged[merged.length - 1];
+    if (prev && prev.color === seg.color && prev.backgroundColor === seg.backgroundColor) {
+      prev.text += seg.text;
+    } else {
+      merged.push({ ...seg });
+    }
+  }
+  return merged.length > 0 ? merged : [{ text: '', color: null, backgroundColor: null }];
+}
+
+export const HtmlCode = Mark.create({
+  name: 'code',
+
+  addOptions() {
+    return {
+      HTMLAttributes: {},
+    };
+  },
+
+  excludes: '_',
+  code: true,
+  exitable: true,
+
+  addAttributes() {
+    return {
+      color: {
+        default: null,
+        parseHTML: (el) => {
+          if (!(el instanceof HTMLElement)) return null;
+          const safe = sanitizeCssColor(el.style.color || '');
+          return safe && !isDefaultInkColor(safe) ? safe : null;
+        },
+        renderHTML: () => ({}),
+      },
+      backgroundColor: {
+        default: null,
+        parseHTML: (el) => {
+          if (!(el instanceof HTMLElement)) return null;
+          const safe = sanitizeCssColor(el.style.backgroundColor || '');
+          return safe && !isDefaultPaperBackground(safe) ? safe : null;
+        },
+        renderHTML: () => ({}),
+      },
+    };
+  },
+
+  parseHTML() {
+    return [{ tag: 'code' }];
+  },
+
+  renderHTML({ HTMLAttributes }) {
+    const { color, backgroundColor, ...rest } = HTMLAttributes;
+    const styles: string[] = [];
+    const safeColor = sanitizeCssColor(color);
+    const safeBg = sanitizeCssColor(backgroundColor);
+    if (safeColor && !isDefaultInkColor(safeColor)) {
+      styles.push(`color: ${safeColor}`);
+    }
+    if (safeBg && !isDefaultPaperBackground(safeBg)) {
+      styles.push(`background-color: ${safeBg}`);
+    }
+    const extra: Record<string, string> = {};
+    if (styles.length > 0) {
+      extra.style = styles.join('; ');
+    }
+    return ['code', mergeAttributes(this.options.HTMLAttributes, rest, extra), 0];
+  },
+
+  markdownTokenName: 'codespan',
+
+  parseMarkdown(token) {
+    const rawText = (token as { text?: string }).text || '';
+    const segments = unwrapExportedFontInCodespan(rawText);
+    return segments.map((seg) => ({
+      type: 'text',
+      text: seg.text,
+      marks: [
+        {
+          type: 'code',
+          ...(seg.color || seg.backgroundColor
+            ? {
+                attrs: {
+                  color: seg.color || null,
+                  backgroundColor: seg.backgroundColor || null,
+                },
+              }
+            : {}),
+        },
+      ],
+    }));
+  },
+
+  renderMarkdown(node, helpers, context) {
+    if (!node.content) return '';
+    const metaText =
+      typeof (context?.meta as { markText?: unknown } | undefined)?.markText === 'string'
+        ? ((context?.meta as { markText: string }).markText || '')
+        : '';
+    const inner = helpers.renderChildren(node.content);
+    const fence = '`'.repeat(shortestUnusedBacktickRun(metaText || inner));
+    const padding = inner.startsWith('`') || inner.endsWith('`') ? ' ' : '';
+    const codeMd = `${fence}${padding}${inner}${padding}${fence}`;
+
+    const safeColor = sanitizeCssColor(node.attrs?.color);
+    const safeBg = sanitizeCssColor(node.attrs?.backgroundColor);
+    const styles: string[] = [];
+    if (safeColor && !isDefaultInkColor(safeColor)) {
+      styles.push(`color: ${safeColor}`);
+    }
+    if (safeBg && !isDefaultPaperBackground(safeBg)) {
+      styles.push(`background-color: ${safeBg}`);
+    }
+    if (styles.length > 0) {
+      return `<span style="${escapeAttrValue(styles.join('; '))};">${codeMd}</span>`;
+    }
+    return codeMd;
+  },
+
+  addKeyboardShortcuts() {
+    return {
+      'Mod-e': () => this.editor.commands.toggleMark(this.name),
+    };
+  },
+
+  addInputRules() {
+    return [
+      markInputRule({
+        find: CODE_INPUT_FINDER,
+        type: this.type,
+      }),
+    ];
+  },
+
+  addPasteRules() {
+    return [
+      markPasteRule({
+        find: CODE_PASTE_FINDER,
+        type: this.type,
+      }),
+    ];
+  },
+});
 
 // ============================================================================
 // 1. HtmlTextStyle Mark (<font> / <span> with smart black-ink stripping + badges/class)
@@ -1115,26 +1376,37 @@ function DetailsBlockView({ node, updateAttributes }: NodeViewProps) {
           className="p-0.5 rounded text-paper-muted hover:text-paper-ink transition-colors shrink-0 cursor-pointer"
         >
           <ChevronRight
-            className={`w-4 h-4 transition-transform duration-150 ${isOpen ? 'rotate-90' : ''}`}
+            className={`w-4 h-4 transition-transform duration-150 ${isOpen ? 'rotate-90' : 'print:rotate-90'}`}
           />
         </button>
 
         {readOnly ? (
           <span className="text-[14px] font-medium text-paper-ink leading-snug">{summary}</span>
         ) : (
-          <input
-            type="text"
-            value={summary}
-            onChange={(e) => updateAttributes({ summary: e.target.value })}
-            onClick={(e) => e.stopPropagation()}
-            placeholder="折叠块标题…"
-            aria-label="折叠块标题"
-            className="flex-1 min-w-0 bg-transparent text-[14px] font-medium text-paper-ink placeholder:text-paper-faint focus:outline-none"
-          />
+          <>
+            <span className="hidden print:inline text-[14px] font-medium text-paper-ink leading-snug">
+              {summary}
+            </span>
+            <input
+              type="text"
+              value={summary}
+              onChange={(e) => updateAttributes({ summary: e.target.value })}
+              onClick={(e) => e.stopPropagation()}
+              placeholder="折叠块标题…"
+              aria-label="折叠块标题"
+              className="print:hidden flex-1 min-w-0 bg-transparent text-[14px] font-medium text-paper-ink placeholder:text-paper-faint focus:outline-none"
+            />
+          </>
         )}
       </div>
 
-      <div className={isOpen ? 'px-4 py-3 border-t border-paper-border' : 'hidden'}>
+      <div
+        className={
+          isOpen
+            ? 'px-4 py-3 border-t border-paper-border'
+            : 'hidden print:block px-4 py-3 border-t border-paper-border'
+        }
+      >
         <NodeViewContent className="tiptap-details-body" />
       </div>
     </NodeViewWrapper>
@@ -1277,28 +1549,28 @@ function HtmlStyleBlockView({ node, getPos, selected, extension }: NodeViewProps
   }
 
   return (
-    <NodeViewWrapper
-      as="div"
-      contentEditable={false}
-      onClick={(e: React.MouseEvent) => {
-        e.stopPropagation();
-        options.onEditHtml?.({ kind: 'css', code: css, getPos });
-      }}
-      title="点击编辑文档自定义 CSS 样式表"
-      className={`my-3 px-3.5 py-2 rounded-lg border flex items-center justify-between gap-3 text-[12.5px] cursor-pointer transition-colors select-none ${
-        selected
-          ? 'border-paper-accent bg-paper-accent-soft/50 text-paper-ink ring-2 ring-paper-accent/20'
-          : 'border-paper-border bg-[var(--code-bg)] text-paper-muted hover:border-paper-accent/50 hover:text-paper-ink'
-      }`}
-    >
+    <NodeViewWrapper as="div" contentEditable={false} className="my-3 print:my-0 print:h-0 print:overflow-hidden">
       <style ref={styleRef} />
-      <div className="flex items-center gap-2 min-w-0">
-        <Paintbrush className="w-3.5 h-3.5 text-paper-accent shrink-0" />
-        <span className="truncate font-medium">
-          文档自定义 CSS 样式表（已加载 {ruleCount} 条规则，仅作用于本篇笔记）
-        </span>
+      <div
+        onClick={(e: React.MouseEvent) => {
+          e.stopPropagation();
+          options.onEditHtml?.({ kind: 'css', code: css, getPos });
+        }}
+        title="点击编辑文档自定义 CSS 样式表"
+        className={`print:hidden px-3.5 py-2 rounded-lg border flex items-center justify-between gap-3 text-[12.5px] cursor-pointer transition-colors select-none ${
+          selected
+            ? 'border-paper-accent bg-paper-accent-soft/50 text-paper-ink ring-2 ring-paper-accent/20'
+            : 'border-paper-border bg-[var(--code-bg)] text-paper-muted hover:border-paper-accent/50 hover:text-paper-ink'
+        }`}
+      >
+        <div className="flex items-center gap-2 min-w-0">
+          <Paintbrush className="w-3.5 h-3.5 text-paper-accent shrink-0" />
+          <span className="truncate font-medium">
+            文档自定义 CSS 样式表（已加载 {ruleCount} 条规则，仅作用于本篇笔记）
+          </span>
+        </div>
+        <span className="text-[12px] text-paper-accent whitespace-nowrap shrink-0">点击编辑</span>
       </div>
-      <span className="text-[12px] text-paper-accent whitespace-nowrap shrink-0">点击编辑</span>
     </NodeViewWrapper>
   );
 }
@@ -1472,14 +1744,14 @@ function HtmlCssBlockView({ node, getPos, selected, extension }: NodeViewProps) 
         options.onEditHtml?.({ kind: 'html', code: html, getPos });
       }}
       title="点击编辑 HTML / CSS 源码"
-      className={`group relative my-4 rounded-xl transition-all cursor-pointer ${
+      className={`group relative my-4 rounded-xl transition-all cursor-pointer print:ring-0 print:ring-offset-0 ${
         selected
           ? 'ring-2 ring-paper-accent/50 ring-offset-2 ring-offset-paper-bg'
           : 'hover:ring-1 hover:ring-paper-accent/45 hover:ring-offset-2 hover:ring-offset-paper-bg'
       }`}
     >
       <style ref={styleRef} />
-      <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity absolute top-2 right-2 z-10 px-2 py-1 rounded-md bg-paper-elevated/95 border border-paper-border shadow-xs text-[11.5px] font-medium text-paper-accent inline-flex items-center gap-1 select-none">
+      <div className="print:hidden pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity absolute top-2 right-2 z-10 px-2 py-1 rounded-md bg-paper-elevated/95 border border-paper-border shadow-xs text-[11.5px] font-medium text-paper-accent inline-flex items-center gap-1 select-none">
         <Code2 className="w-3 h-3" />
         <span>编辑 HTML</span>
       </div>

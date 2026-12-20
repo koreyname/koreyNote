@@ -25,8 +25,8 @@ function VideoEmbedView({ node, deleteNode, selected }: NodeViewProps) {
 
   return (
     <NodeViewWrapper
-      className={`my-5 rounded-xl border transition-colors overflow-hidden bg-paper-elevated ${
-        !readOnly && selected ? 'border-paper-accent ring-2 ring-paper-accent/25' : 'border-paper-border'
+      className={`tiptap-video-block my-5 rounded-xl border transition-colors overflow-hidden bg-paper-elevated ${
+        !readOnly && selected ? 'border-paper-accent ring-2 ring-paper-accent/25 print:ring-0 print:border-paper-border' : 'border-paper-border'
       }`}
       contentEditable={false}
     >
@@ -35,7 +35,7 @@ function VideoEmbedView({ node, deleteNode, selected }: NodeViewProps) {
           <Video className="w-3.5 h-3.5 text-paper-accent shrink-0" />
           <span className="truncate">{title}</span>
         </div>
-        <div className="flex items-center gap-1 shrink-0">
+        <div className="print:hidden flex items-center gap-1 shrink-0">
           {safeSrc && (
             <a
               href={safeSrc}
@@ -62,17 +62,25 @@ function VideoEmbedView({ node, deleteNode, selected }: NodeViewProps) {
       </div>
 
       {safeSrc ? (
-        <div className="bg-black/5 dark:bg-black/30">
-          <iframe
-            src={safeSrc}
-            title={title}
-            width="100%"
-            height="420"
-            className="block w-full rounded-b-lg border-0"
-            allow="autoplay"
-            allowFullScreen
-          />
-        </div>
+        <>
+          <div className="print:hidden bg-black/5 dark:bg-black/30">
+            <iframe
+              src={safeSrc}
+              title={title}
+              width="100%"
+              height="420"
+              className="block w-full rounded-b-lg border-0"
+              allow="autoplay"
+              allowFullScreen
+            />
+          </div>
+          <div className="hidden print:block px-3.5 py-2.5 text-[12px] text-paper-muted break-all">
+            <span>嵌入视频链接：</span>
+            <a href={safeSrc} className="underline">
+              {safeSrc}
+            </a>
+          </div>
+        </>
       ) : (
         <div className="h-32 flex items-center justify-center text-sm text-paper-faint">
           视频地址无效

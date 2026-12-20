@@ -3,6 +3,7 @@ import {
   BookOpen,
   Check,
   Code2,
+  FileDown,
   FilePlus,
   FileText,
   History,
@@ -62,6 +63,7 @@ import type {
   UploadedAsset,
   ViewMode,
 } from './types';
+import { exportNoteToPdf } from './utils/exportPdf';
 import {
   collectSubtreeIds,
   computeTextStats,
@@ -105,6 +107,13 @@ function isSupportedMediaFile(file: File): boolean {
   }
   const lowerName = (file.name || '').toLowerCase();
   return /\.(png|jpe?g|webp|mp4)$/.test(lowerName);
+}
+
+function formatExportDate(date = new Date()): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
 }
 
 export default function App() {
@@ -162,6 +171,11 @@ export default function App() {
   const wysiwygRef = useRef<WysiwygEditorHandle | null>(null);
   const sourceRef = useRef<HTMLTextAreaElement | null>(null);
   const sourceFileInputRef = useRef<HTMLInputElement | null>(null);
+  const pendingPrintTitleRef = useRef<{ title: string; breadcrumb?: string; date: string } | null>(
+    null
+  );
+  const [printDate, setPrintDate] = useState<string>(() => formatExportDate());
+  const [exportingPdf, setExportingPdf] = useState<boolean>(false);
 
   const bumpSessionKey = useCallback((noteId: string) => {
     const next = `${noteId}-${sessionCounterRef.current++}`;
@@ -403,6 +417,83 @@ export default function App() {
       }, 40);
     }
   };
+
+  // Direct client-side pure-white A4 PDF generation & download (works in iframes & mobile)
+  const runPdfDownload = useCallback(
+    async (meta: { title: string; breadcrumb?: string; date: string }) => {
+      const contentEl = wysiwygRef.current?.getContentElement();
+      if (!contentEl) {
+        setExportingPdf(false);
+        pushToast('error', '未找到可导出的笔记内容，请稍后再试');
+        return;
+      }
+
+      setExportingPdf(true);
+      try {
+        const filename = await exportNoteToPdf({
+          sourceElement: contentEl,
+          title: meta.title,
+          breadcrumb: meta.breadcrumb,
+          date: meta.date,
+        });
+        pushToast('success', `已导出「${filename}」`, 3200);
+      } catch (err) {
+        console.error('[PaperNote] PDF export failed:', err);
+        const message = err instanceof Error ? err.message : 'PDF 生成失败，请稍后重试';
+        pushToast('error', `导出失败：${message}`, 5000);
+      } finally {
+        setExportingPdf(false);
+      }
+    },
+    [pushToast]
+  );
+
+  // Complete deferred PDF download after switching from Source mode to rendered Reading view
+  useEffect(() => {
+    const pendingMeta = pendingPrintTitleRef.current;
+    if (!pendingMeta || viewMode === 'source') return;
+    pendingPrintTitleRef.current = null;
+
+    let raf1 = 0;
+    let raf2 = 0;
+    let timer = 0;
+
+    raf1 = window.requestAnimationFrame(() => {
+      raf2 = window.requestAnimationFrame(() => {
+        timer = window.setTimeout(() => {
+          void runPdfDownload(pendingMeta);
+        }, 260);
+      });
+    });
+
+    return () => {
+      window.cancelAnimationFrame(raf1);
+      window.cancelAnimationFrame(raf2);
+      window.clearTimeout(timer);
+    };
+  }, [viewMode, editorSessionKey, runPdfDownload]);
+
+  const handleExportPdf = useCallback(() => {
+    if (!activeNote || noteLoading || exportingPdf) return;
+    const pdfTitle = stripMdExtension(activeNote.name) || '未命名笔记';
+    const exportDate = formatExportDate();
+    const meta = {
+      title: pdfTitle,
+      breadcrumb: breadcrumbPath || undefined,
+      date: exportDate,
+    };
+    setPrintDate(exportDate);
+
+    if (viewMode === 'source') {
+      setExportingPdf(true);
+      pendingPrintTitleRef.current = meta;
+      setViewMode('reading');
+      bumpSessionKey(activeNote.id);
+      return;
+    }
+
+    void runPdfDownload(meta);
+  }, [activeNote, noteLoading, exportingPdf, breadcrumbPath, viewMode, bumpSessionKey, runPdfDownload]);
 
   // Select a file from the tree
   const handleSelectFile = useCallback(
@@ -768,7 +859,7 @@ export default function App() {
   };
 
   return (
-    <div className="h-full w-full flex overflow-hidden bg-paper-bg text-paper-ink">
+    <div className="print-root-shell h-full w-full flex overflow-hidden bg-paper-bg text-paper-ink">
       {/* Left Collapsible Sidebar */}
       <Sidebar
         open={sidebarOpen}
@@ -816,9 +907,9 @@ export default function App() {
       />
 
       {/* Right Main Workspace */}
-      <main className="flex-1 min-w-0 flex flex-col h-full overflow-hidden">
+      <main className="print-main-shell flex-1 min-w-0 flex flex-col h-full overflow-hidden">
         {/* Top Toolbar */}
-        <header className="min-h-13 pt-[env(safe-area-inset-top,0px)] px-3 sm:px-4 border-b border-paper-border bg-paper-bg flex items-center justify-between gap-2 sm:gap-3 shrink-0">
+        <header className="print:hidden min-h-13 pt-[env(safe-area-inset-top,0px)] px-3 sm:px-4 border-b border-paper-border bg-paper-bg flex items-center justify-between gap-2 sm:gap-3 shrink-0">
           {/* Left: Expand sidebar button & active note title */}
           <div className="flex items-center gap-2 min-w-0 h-13">
             {!sidebarOpen && (
@@ -953,6 +1044,25 @@ export default function App() {
               </button>
             </div>
 
+            {/* Export PDF button */}
+            {activeNote && (
+              <button
+                type="button"
+                onClick={handleExportPdf}
+                disabled={noteLoading || exportingPdf}
+                title={exportingPdf ? '正在生成 PDF…' : '导出并下载纯白纸 A4 PDF'}
+                aria-label="导出 PDF"
+                className="h-8 px-2 lg:px-2.5 rounded-lg inline-flex items-center justify-center gap-1.5 text-[12.5px] font-medium text-paper-muted hover:text-paper-ink hover:bg-paper-hover transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+              >
+                {exportingPdf ? (
+                  <Loader2 className="w-4 h-4 lg:w-3.5 lg:h-3.5 animate-spin text-paper-accent shrink-0" />
+                ) : (
+                  <FileDown className="w-4 h-4 lg:w-3.5 lg:h-3.5 shrink-0" />
+                )}
+                <span className="hidden lg:inline">{exportingPdf ? '导出中…' : '导出 PDF'}</span>
+              </button>
+            )}
+
             {/* Outline toggle */}
             <button
               type="button"
@@ -986,7 +1096,7 @@ export default function App() {
 
         {/* Local Draft Recovery Banner */}
         {pendingDraft && activeNote && (
-          <div className="px-4 py-2 bg-[var(--warn-soft)] border-b border-paper-border flex flex-wrap items-center justify-between gap-2 text-[13px] shrink-0">
+          <div className="print:hidden px-4 py-2 bg-[var(--warn-soft)] border-b border-paper-border flex flex-wrap items-center justify-between gap-2 text-[13px] shrink-0">
             <div className="flex items-center gap-2 text-[var(--warn)]">
               <History className="w-4 h-4 shrink-0" />
               <span>
@@ -1013,8 +1123,8 @@ export default function App() {
         )}
 
         {/* Content Body + Optional Right Outline */}
-        <div className="flex-1 min-h-0 flex overflow-hidden relative">
-          <div className="flex-1 min-w-0 flex flex-col h-full overflow-hidden">
+        <div className="print-body-shell flex-1 min-h-0 flex overflow-hidden relative">
+          <div className="print-editor-col flex-1 min-w-0 flex flex-col h-full overflow-hidden">
             {noteLoading ? (
               <div className="flex-1 flex flex-col items-center justify-center gap-3 text-paper-muted">
                 <Loader2 className="w-5 h-5 animate-spin text-paper-accent" />
@@ -1067,6 +1177,11 @@ export default function App() {
                 initialMarkdown={activeNote.content}
                 readOnly={viewMode === 'reading'}
                 uploading={uploadingAsset}
+                printHeader={{
+                  title: stripMdExtension(activeNote.name),
+                  breadcrumb: breadcrumbPath || undefined,
+                  date: printDate,
+                }}
                 onMarkdownChange={(md) =>
                   setActiveNote((prev) => (prev ? { ...prev, content: md } : prev))
                 }
@@ -1141,7 +1256,7 @@ export default function App() {
 
             {/* Quiet Bottom Word Count & Metadata Strip */}
             {activeNote && textStats && (
-              <footer className="min-h-8 pb-[env(safe-area-inset-bottom,0px)] px-4 border-t border-paper-border bg-paper-bg flex items-center justify-between text-[12px] text-paper-faint shrink-0 select-none">
+              <footer className="print:hidden min-h-8 pb-[env(safe-area-inset-bottom,0px)] px-4 border-t border-paper-border bg-paper-bg flex items-center justify-between text-[12px] text-paper-faint shrink-0 select-none">
                 <div className="h-8 flex items-center gap-2 tabular-nums whitespace-nowrap overflow-hidden">
                   <span>{textStats.words} 字</span>
                   <span aria-hidden="true">·</span>
@@ -1176,11 +1291,11 @@ export default function App() {
           {outlineOpen && activeNote && (
             <>
               <div
-                className="fixed inset-0 z-30 bg-black/25 dark:bg-black/50 sm:hidden"
+                className="print:hidden fixed inset-0 z-30 bg-black/25 dark:bg-black/50 sm:hidden"
                 onClick={() => setOutlineOpen(false)}
                 aria-hidden="true"
               />
-              <div className="fixed sm:static inset-y-0 right-0 z-40 flex h-full shrink-0 bg-paper-bg sm:bg-transparent">
+              <div className="print:hidden fixed sm:static inset-y-0 right-0 z-40 flex h-full shrink-0 bg-paper-bg sm:bg-transparent">
                 <OutlinePanel
                   headings={headings}
                   activeId={activeHeadingId}

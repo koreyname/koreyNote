@@ -30,6 +30,7 @@ import {
   AlignedBlock,
   DetailsBlock,
   HtmlBlockImage,
+  HtmlCode,
   HtmlCssBlock,
   HtmlHighlight,
   HtmlImage,
@@ -60,6 +61,13 @@ export interface WysiwygEditorHandle {
   scrollToHeading: (heading: OutlineHeading) => void;
   insertAsset: (asset: UploadedAsset) => void;
   focus: () => void;
+  getContentElement: () => HTMLElement | null;
+}
+
+export interface PrintHeaderMeta {
+  title: string;
+  breadcrumb?: string;
+  date: string;
 }
 
 interface WysiwygEditorProps {
@@ -67,6 +75,7 @@ interface WysiwygEditorProps {
   initialMarkdown: string;
   readOnly?: boolean;
   uploading: boolean;
+  printHeader?: PrintHeaderMeta;
   onMarkdownChange: (markdown: string) => void;
   onUploadFiles: (files: File[]) => Promise<UploadedAsset[]>;
   onActiveHeadingChange?: (id: string | null) => void;
@@ -111,6 +120,7 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
       initialMarkdown,
       readOnly = false,
       uploading,
+      printHeader,
       onMarkdownChange,
       onUploadFiles,
       onActiveHeadingChange,
@@ -118,6 +128,7 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
     ref
   ) {
     const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+    const canvasRef = useRef<HTMLDivElement | null>(null);
     const imageInputRef = useRef<HTMLInputElement | null>(null);
     const videoInputRef = useRef<HTMLInputElement | null>(null);
     const lastLoadedKeyRef = useRef<string>('');
@@ -394,6 +405,7 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
     const extensions = useMemo(
       () => [
         StarterKit.configure({
+          code: false,
           codeBlock: false,
           link: {
             openOnClick: false,
@@ -405,6 +417,7 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
           },
         }),
         Markdown,
+        HtmlCode,
         CustomCodeBlock,
         HtmlImage.configure({
           inline: false,
@@ -661,6 +674,9 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
         focus() {
           editorRef.current?.commands.focus();
         },
+        getContentElement() {
+          return canvasRef.current;
+        },
       }),
       [insertUploadedAssets]
     );
@@ -770,7 +786,7 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
 
     return (
       <div
-        className="flex-1 min-h-0 flex flex-col relative overflow-hidden bg-paper-bg"
+        className="print-wysiwyg-shell flex-1 min-h-0 flex flex-col relative overflow-hidden bg-paper-bg"
         onDragOver={(e) => {
           if (readOnly) return;
           if (e.dataTransfer?.types.includes('Files')) {
@@ -798,17 +814,19 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
           }
         }}
       >
-        {/* Yuque-style top formatting toolbar (hidden in Reading Mode) */}
+        {/* Yuque-style top formatting toolbar (hidden in Reading Mode & PDF Print) */}
         {!readOnly && (
-          <EditorToolbar
-            editor={editor}
-            uploading={uploading}
-            onTriggerImageUpload={() => imageInputRef.current?.click()}
-            onTriggerVideoUpload={() => videoInputRef.current?.click()}
-            onOpenNewMath={() =>
-              setMathModal({ open: true, mode: 'block', initialLatex: '', isNew: true })
-            }
-          />
+          <div className="print:hidden shrink-0">
+            <EditorToolbar
+              editor={editor}
+              uploading={uploading}
+              onTriggerImageUpload={() => imageInputRef.current?.click()}
+              onTriggerVideoUpload={() => videoInputRef.current?.click()}
+              onOpenNewMath={() =>
+                setMathModal({ open: true, mode: 'block', initialLatex: '', isNew: true })
+              }
+            />
+          </div>
         )}
 
         {/* Hidden file inputs */}
@@ -837,7 +855,7 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
 
         {/* Uploading inline subtle banner */}
         {!readOnly && uploading && (
-          <div className="px-4 py-1.5 bg-paper-accent-soft border-b border-paper-border flex items-center justify-center gap-2 text-[12.5px] text-paper-accent shrink-0">
+          <div className="print:hidden px-4 py-1.5 bg-paper-accent-soft border-b border-paper-border flex items-center justify-center gap-2 text-[12.5px] text-paper-accent shrink-0">
             <Loader2 className="w-3.5 h-3.5 animate-spin" />
             <span>正在上传媒体文件至 Google Drive assets 目录…</span>
           </div>
@@ -847,15 +865,28 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
         <div
           ref={scrollContainerRef}
           onScroll={handleScroll}
-          className={`flex-1 min-h-0 overflow-y-auto px-5 sm:px-10 ${
+          className={`print-scroll-container flex-1 min-h-0 overflow-y-auto px-5 sm:px-10 ${
             readOnly ? 'py-9 sm:py-12' : 'py-8 sm:py-10'
           }`}
         >
           <EditorReadOnlyContext.Provider value={readOnly}>
             <div
+              ref={canvasRef}
               onClick={handleCanvasClick}
-              className={`max-w-[74ch] mx-auto ${HTML_SCOPE_CLASS} ${readOnly ? 'tiptap-readonly' : ''}`}
+              className={`print-canvas max-w-[74ch] mx-auto ${HTML_SCOPE_CLASS} ${readOnly ? 'tiptap-readonly' : ''}`}
             >
+              {/* Print-only document header (Note title, optional folder path & export date) */}
+              {printHeader && (
+                <header className="hidden print:block print-doc-header">
+                  {printHeader.breadcrumb && (
+                    <div className="print-doc-breadcrumb">{printHeader.breadcrumb}</div>
+                  )}
+                  <div className="print-doc-title-row">
+                    <h1 className="print-doc-title">{printHeader.title}</h1>
+                    <time className="print-doc-date">导出日期：{printHeader.date}</time>
+                  </div>
+                </header>
+              )}
               <EditorContent editor={editor} />
             </div>
           </EditorReadOnlyContext.Provider>
@@ -863,7 +894,7 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
 
         {/* Drag-and-drop overlay */}
         {!readOnly && dragOver && (
-          <div className="pointer-events-none absolute inset-3 z-40 rounded-2xl border-2 border-dashed border-paper-accent bg-paper-accent-soft/75 flex flex-col items-center justify-center gap-2 text-paper-accent backdrop-blur-[1px]">
+          <div className="print:hidden pointer-events-none absolute inset-3 z-40 rounded-2xl border-2 border-dashed border-paper-accent bg-paper-accent-soft/75 flex flex-col items-center justify-center gap-2 text-paper-accent backdrop-blur-[1px]">
             <Upload className="w-7 h-7" />
             <span className="text-sm font-medium">松开即可上传图片或 MP4 视频</span>
             <span className="text-xs opacity-80">单文件上限 20MB，自动存入 assets 目录</span>
@@ -872,46 +903,58 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
 
         {/* Slash command floating menu */}
         {!readOnly && (
-          <SlashCommandMenu
-            open={slashState.open}
-            items={filteredCommands}
-            selectedIndex={slashState.selectedIndex}
-            position={slashState.position}
-            onSelect={executeSlashCommand}
-            onHover={(index) => updateSlash({ ...slashStateRef.current, selectedIndex: index })}
-          />
+          <div className="print:hidden">
+            <SlashCommandMenu
+              open={slashState.open}
+              items={filteredCommands}
+              selectedIndex={slashState.selectedIndex}
+              position={slashState.position}
+              onSelect={executeSlashCommand}
+              onHover={(index) => updateSlash({ ...slashStateRef.current, selectedIndex: index })}
+            />
+          </div>
         )}
 
         {/* Table floating action bar */}
-        {!readOnly && <TableFloatingBar editor={editor} position={tablePos} />}
+        {!readOnly && (
+          <div className="print:hidden">
+            <TableFloatingBar editor={editor} position={tablePos} />
+          </div>
+        )}
 
         {/* Math live-edit modal */}
         {!readOnly && (
-          <MathModal
-            open={mathModal.open}
-            mode={mathModal.mode}
-            initialLatex={mathModal.initialLatex}
-            isNew={mathModal.isNew}
-            onConfirm={handleConfirmMath}
-            onDelete={!mathModal.isNew ? handleDeleteMath : undefined}
-            onClose={() => setMathModal((prev) => ({ ...prev, open: false }))}
-          />
+          <div className="print:hidden">
+            <MathModal
+              open={mathModal.open}
+              mode={mathModal.mode}
+              initialLatex={mathModal.initialLatex}
+              isNew={mathModal.isNew}
+              onConfirm={handleConfirmMath}
+              onDelete={!mathModal.isNew ? handleDeleteMath : undefined}
+              onClose={() => setMathModal((prev) => ({ ...prev, open: false }))}
+            />
+          </div>
         )}
 
         {/* HTML / CSS live-edit modal */}
         {!readOnly && (
-          <HtmlCodeModal
-            open={htmlModal.open}
-            kind={htmlModal.kind}
-            initialCode={htmlModal.initialCode}
-            onConfirm={handleConfirmHtml}
-            onDelete={handleDeleteHtml}
-            onClose={() => setHtmlModal((prev) => ({ ...prev, open: false }))}
-          />
+          <div className="print:hidden">
+            <HtmlCodeModal
+              open={htmlModal.open}
+              kind={htmlModal.kind}
+              initialCode={htmlModal.initialCode}
+              onConfirm={handleConfirmHtml}
+              onDelete={handleDeleteHtml}
+              onClose={() => setHtmlModal((prev) => ({ ...prev, open: false }))}
+            />
+          </div>
         )}
 
         {/* Fullscreen image preview lightbox (Reading Mode) */}
-        <ImageLightbox image={lightboxImage} onClose={() => setLightboxImage(null)} />
+        <div className="print:hidden">
+          <ImageLightbox image={lightboxImage} onClose={() => setLightboxImage(null)} />
+        </div>
       </div>
     );
   }
