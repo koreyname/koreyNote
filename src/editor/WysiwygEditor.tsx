@@ -436,10 +436,31 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
               }
             }
           }
-          if (files.length === 0) return false;
-          event.preventDefault();
-          void processFiles(files);
-          return true;
+          if (files.length > 0) {
+            event.preventDefault();
+            void processFiles(files);
+            return true;
+          }
+
+          // Convert pasted Markdown/LaTeX math blocks automatically
+          const plain = event.clipboardData?.getData('text/plain') || '';
+          const trimmedPlain = plain.trim();
+          const hasMathBlockSyntax =
+            trimmedPlain &&
+            (/^\$\$[\s\S]+\$\$$/.test(trimmedPlain) ||
+              /^\\\[[\s\S]+\\\]$/.test(trimmedPlain) ||
+              /^\$(?!\$)[\s\S]*\n[\s\S]*\$$/.test(trimmedPlain) ||
+              /\\begin\{(?:matrix|pmatrix|bmatrix|Bmatrix|vmatrix|Vmatrix|cases|align\*?|equation\*?|gather\*?|split|array)\}/.test(
+                trimmedPlain
+              ));
+
+          if (hasMathBlockSyntax && editorRef.current) {
+            event.preventDefault();
+            editorRef.current.commands.insertContent(trimmedPlain, { contentType: 'markdown' });
+            return true;
+          }
+
+          return false;
         },
         handleDrop(_view, event) {
           const dtFiles = event.dataTransfer?.files;
