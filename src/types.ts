@@ -14,7 +14,7 @@ export interface ApiConfig {
 
 export type ThemeMode = 'light' | 'dark';
 
-export type ViewMode = 'wysiwyg' | 'source';
+export type ViewMode = 'reading' | 'wysiwyg' | 'source';
 
 export type SaveState = 'saved' | 'dirty' | 'saving' | 'error';
 

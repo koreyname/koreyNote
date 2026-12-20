@@ -1,6 +1,7 @@
 import { Node, mergeAttributes } from '@tiptap/core';
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from '@tiptap/react';
 import { ExternalLink, Trash2, Video } from 'lucide-react';
+import { useEditorReadOnly } from './EditorReadOnlyContext';
 
 function sanitizeVideoUrl(raw: unknown): string {
   if (typeof raw !== 'string') return '';
@@ -18,13 +19,14 @@ function sanitizeVideoUrl(raw: unknown): string {
 }
 
 function VideoEmbedView({ node, deleteNode, selected }: NodeViewProps) {
+  const readOnly = useEditorReadOnly();
   const safeSrc = sanitizeVideoUrl(node.attrs.src);
   const title = (node.attrs.title as string) || '嵌入视频';
 
   return (
     <NodeViewWrapper
       className={`my-5 rounded-xl border transition-colors overflow-hidden bg-paper-elevated ${
-        selected ? 'border-paper-accent ring-2 ring-paper-accent/25' : 'border-paper-border'
+        !readOnly && selected ? 'border-paper-accent ring-2 ring-paper-accent/25' : 'border-paper-border'
       }`}
       contentEditable={false}
     >
@@ -45,15 +47,17 @@ function VideoEmbedView({ node, deleteNode, selected }: NodeViewProps) {
               <ExternalLink className="w-3.5 h-3.5" />
             </a>
           )}
-          <button
-            type="button"
-            onClick={deleteNode}
-            title="移除视频"
-            aria-label="移除视频"
-            className="p-1 rounded-md hover:bg-[var(--danger-soft)] hover:text-[var(--danger)] transition-colors cursor-pointer"
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-          </button>
+          {!readOnly && (
+            <button
+              type="button"
+              onClick={deleteNode}
+              title="移除视频"
+              aria-label="移除视频"
+              className="p-1 rounded-md hover:bg-[var(--danger-soft)] hover:text-[var(--danger)] transition-colors cursor-pointer"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+            </button>
+          )}
         </div>
       </div>
 

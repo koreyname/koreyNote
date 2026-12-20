@@ -1,5 +1,6 @@
 import {
   AlertCircle,
+  BookOpen,
   Check,
   Code2,
   FilePlus,
@@ -11,8 +12,8 @@ import {
   Menu,
   Moon,
   PanelLeftOpen,
+  PenLine,
   Save,
-  Sparkles,
   Sun,
 } from 'lucide-react';
 import {
@@ -81,14 +82,12 @@ import {
   loadOutlineOpen,
   loadSidebarOpen,
   loadTheme,
-  loadViewMode,
   removeDraft,
   saveApiConfig,
   saveDraft,
   saveOutlineOpen,
   saveSidebarOpen,
   saveTheme,
-  saveViewMode,
 } from './utils/storage';
 
 const WELCOME_NOTE: ActiveNote = {
@@ -116,7 +115,7 @@ export default function App() {
     typeof window !== 'undefined' && window.innerWidth < 768 ? false : loadSidebarOpen()
   );
   const [outlineOpen, setOutlineOpen] = useState<boolean>(() => loadOutlineOpen());
-  const [viewMode, setViewMode] = useState<ViewMode>(() => loadViewMode());
+  const [viewMode, setViewMode] = useState<ViewMode>('reading');
 
   // Tree & navigation
   const [tree, setTree] = useState<DriveNode | null>(null);
@@ -198,7 +197,6 @@ export default function App() {
     }
   }, [sidebarOpen]);
   useEffect(() => saveOutlineOpen(outlineOpen), [outlineOpen]);
-  useEffect(() => saveViewMode(viewMode), [viewMode]);
 
   // Derived data
   const isDirty = useMemo(
@@ -391,12 +389,18 @@ export default function App() {
     []
   );
 
-  // Switch between WYSIWYG and Source modes cleanly
+  // Switch cleanly between Reading, WYSIWYG Edit, and Source modes
   const handleSwitchViewMode = (nextMode: ViewMode) => {
     if (nextMode === viewMode) return;
+    const prevMode = viewMode;
     setViewMode(nextMode);
-    if (nextMode === 'wysiwyg' && activeNote) {
+    if (prevMode === 'source' && nextMode !== 'source' && activeNote) {
       bumpSessionKey(activeNote.id);
+    }
+    if (nextMode === 'wysiwyg') {
+      window.setTimeout(() => {
+        wysiwygRef.current?.focus();
+      }, 40);
     }
   };
 
@@ -433,6 +437,7 @@ export default function App() {
           content: data.content,
           savedContent: data.content,
         });
+        setViewMode('reading');
         bumpSessionKey(data.id);
         setSaveState('saved');
 
@@ -533,6 +538,7 @@ export default function App() {
     setTree(null);
     setExpandedIds(new Set());
     setActiveNote(WELCOME_NOTE);
+    setViewMode('reading');
     bumpSessionKey(WELCOME_NOTE_ID);
     setPendingDraft(null);
     setSettingsOpen(false);
@@ -567,14 +573,14 @@ export default function App() {
           content: initialContent,
           savedContent: initialContent,
         });
+        setViewMode('wysiwyg');
         bumpSessionKey(created.id);
         setPendingDraft(null);
         setSaveState('saved');
         pushToast('success', `已创建笔记「${created.name}」`);
         await fetchTree(apiConfig, { silent: true }).catch(() => {});
         window.setTimeout(() => {
-          if (viewMode === 'wysiwyg') wysiwygRef.current?.focus();
-          else sourceRef.current?.focus();
+          wysiwygRef.current?.focus();
         }, 80);
       } else {
         const created = await createProjectFolder(apiConfig, {
@@ -675,6 +681,9 @@ export default function App() {
   const handleRestoreDraft = () => {
     if (!pendingDraft || !activeNote) return;
     setActiveNote((prev) => (prev ? { ...prev, content: pendingDraft.content } : prev));
+    if (viewMode === 'reading') {
+      setViewMode('wysiwyg');
+    }
     bumpSessionKey(activeNote.id);
     setPendingDraft(null);
     setSaveState('dirty');
@@ -708,7 +717,7 @@ export default function App() {
   // Click heading in outline
   const handleSelectHeading = (heading: OutlineHeading) => {
     setActiveHeadingId(heading.id);
-    if (viewMode === 'wysiwyg') {
+    if (viewMode === 'reading' || viewMode === 'wysiwyg') {
       wysiwygRef.current?.scrollToHeading(heading);
     } else if (sourceRef.current) {
       const ta = sourceRef.current;
@@ -783,6 +792,7 @@ export default function App() {
         onSelectFile={handleSelectFile}
         onSelectWelcome={() => {
           setActiveNote(WELCOME_NOTE);
+          setViewMode('reading');
           bumpSessionKey(WELCOME_NOTE_ID);
           setPendingDraft(null);
           setSaveState('saved');
@@ -861,54 +871,77 @@ export default function App() {
             )}
           </div>
 
-          {/* Right: Status, Save, WYSIWYG / Source switcher, Outline, Theme */}
+          {/* Right: Status, Save, Reading / Edit / Source switcher, Outline, Theme */}
           <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
             <div className="hidden sm:flex items-center">{renderSaveIndicator()}</div>
 
-            {activeNote && (
-              <button
-                type="button"
-                onClick={() => void handleSaveNote()}
-                disabled={saveState === 'saving' || (activeNote.isWelcome && !isDirty)}
-                title="保存笔记（Ctrl+S / Cmd+S）"
-                className={`h-8 px-3 rounded-lg text-[12.5px] font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
-                  !activeNote.isWelcome && (isDirty || saveState === 'error')
-                    ? 'bg-paper-accent text-[#FAF7F2] dark:text-[#151311] hover:bg-paper-accent-hover'
-                    : 'bg-paper-elevated border border-paper-border text-paper-ink hover:bg-paper-hover'
-                }`}
-              >
-                {saveState === 'saving' ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : (
-                  <Save className="w-3.5 h-3.5" />
-                )}
-                <span>保存</span>
-              </button>
-            )}
+            {activeNote &&
+              (viewMode !== 'reading' ||
+                isDirty ||
+                saveState === 'saving' ||
+                saveState === 'error') && (
+                <button
+                  type="button"
+                  onClick={() => void handleSaveNote()}
+                  disabled={saveState === 'saving' || (activeNote.isWelcome && !isDirty)}
+                  title="保存笔记（Ctrl+S / Cmd+S）"
+                  className={`h-8 px-3 rounded-lg text-[12.5px] font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+                    !activeNote.isWelcome && (isDirty || saveState === 'error')
+                      ? 'bg-paper-accent text-[#FAF7F2] dark:text-[#151311] hover:bg-paper-accent-hover'
+                      : 'bg-paper-elevated border border-paper-border text-paper-ink hover:bg-paper-hover'
+                  }`}
+                >
+                  {saveState === 'saving' ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Save className="w-3.5 h-3.5" />
+                  )}
+                  <span>保存</span>
+                </button>
+              )}
 
-            {/* 2-state single-column view switcher: WYSIWYG / Source */}
+            {/* 3-state single-column view switcher: Reading / Edit / Source */}
             <div
               role="group"
-              aria-label="编辑模式切换"
+              aria-label="视图模式切换"
               className="flex items-center gap-0.5 p-0.5 rounded-lg bg-paper-sidebar border border-paper-border shrink-0"
             >
               <button
                 type="button"
+                onClick={() => handleSwitchViewMode('reading')}
+                title="阅读模式"
+                aria-label="阅读模式"
+                aria-pressed={viewMode === 'reading'}
+                className={`h-7 px-2 sm:px-2.5 rounded-md text-[12.5px] font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  viewMode === 'reading'
+                    ? 'bg-paper-elevated text-paper-ink shadow-xs'
+                    : 'text-paper-muted hover:text-paper-ink'
+                }`}
+              >
+                <BookOpen className="w-3.5 h-3.5" />
+                <span className="hidden md:inline">阅读</span>
+              </button>
+              <button
+                type="button"
                 onClick={() => handleSwitchViewMode('wysiwyg')}
-                title="所见即所得模式"
+                title="所见即所得编辑"
+                aria-label="所见即所得编辑"
+                aria-pressed={viewMode === 'wysiwyg'}
                 className={`h-7 px-2 sm:px-2.5 rounded-md text-[12.5px] font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   viewMode === 'wysiwyg'
                     ? 'bg-paper-elevated text-paper-ink shadow-xs'
                     : 'text-paper-muted hover:text-paper-ink'
                 }`}
               >
-                <Sparkles className="w-3.5 h-3.5" />
-                <span className="hidden md:inline">所见即所得</span>
+                <PenLine className="w-3.5 h-3.5" />
+                <span className="hidden md:inline">编辑</span>
               </button>
               <button
                 type="button"
                 onClick={() => handleSwitchViewMode('source')}
                 title="Markdown 源码模式"
+                aria-label="Markdown 源码模式"
+                aria-pressed={viewMode === 'source'}
                 className={`h-7 px-2 sm:px-2.5 rounded-md text-[12.5px] font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   viewMode === 'source'
                     ? 'bg-paper-elevated text-paper-ink shadow-xs'
@@ -916,7 +949,7 @@ export default function App() {
                 }`}
               >
                 <Code2 className="w-3.5 h-3.5" />
-                <span className="hidden md:inline">源码模式</span>
+                <span className="hidden md:inline">源码</span>
               </button>
             </div>
 
@@ -1017,6 +1050,7 @@ export default function App() {
                     type="button"
                     onClick={() => {
                       setActiveNote(WELCOME_NOTE);
+                      setViewMode('reading');
                       bumpSessionKey(WELCOME_NOTE_ID);
                       setSaveState('saved');
                     }}
@@ -1026,11 +1060,12 @@ export default function App() {
                   </button>
                 </div>
               </div>
-            ) : viewMode === 'wysiwyg' ? (
+            ) : viewMode === 'reading' || viewMode === 'wysiwyg' ? (
               <WysiwygEditor
                 ref={wysiwygRef}
                 noteKey={editorSessionKey}
                 initialMarkdown={activeNote.content}
+                readOnly={viewMode === 'reading'}
                 uploading={uploadingAsset}
                 onMarkdownChange={(md) =>
                   setActiveNote((prev) => (prev ? { ...prev, content: md } : prev))
@@ -1041,7 +1076,7 @@ export default function App() {
             ) : (
               <div className="flex-1 min-h-0 flex flex-col overflow-hidden bg-paper-bg">
                 <div className="h-10 px-3 sm:px-4 border-b border-paper-border flex flex-nowrap items-center justify-between gap-3 text-[12px] text-paper-muted overflow-x-auto no-scrollbar whitespace-nowrap shrink-0">
-                  <span className="shrink-0">Markdown 源码视图 · 切换回「所见即所得」自动渲染</span>
+                  <span className="shrink-0">Markdown 源码视图 · 切换至「阅读」或「编辑」自动渲染</span>
                   <div className="flex items-center gap-2 shrink-0">
                     <input
                       ref={sourceFileInputRef}
@@ -1124,9 +1159,13 @@ export default function App() {
                 <div className="flex items-center gap-2 whitespace-nowrap shrink-0">
                   <span className="sm:hidden">{renderSaveIndicator()}</span>
                   <span className="hidden sm:inline">
-                    {activeNote.isWelcome
-                      ? '示例模式 · 行首输入 / 打开快捷菜单'
-                      : 'Ctrl+S 保存 · 支持拖拽或粘贴图片视频'}
+                    {viewMode === 'reading'
+                      ? '阅读模式 · 点击图片可放大预览 · 切换「编辑」开始修改'
+                      : viewMode === 'source'
+                        ? 'Markdown 源码模式 · Ctrl+S 保存'
+                        : activeNote.isWelcome
+                          ? '示例模式 · 行首输入 / 打开快捷菜单'
+                          : 'Ctrl+S 保存 · 支持拖拽或粘贴图片视频'}
                   </span>
                 </div>
               </footer>

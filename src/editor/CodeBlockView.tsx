@@ -1,6 +1,7 @@
 import { NodeViewContent, NodeViewWrapper, type NodeViewProps } from '@tiptap/react';
 import { Check, ChevronDown, Copy } from 'lucide-react';
 import { useCallback, useState } from 'react';
+import { useEditorReadOnly } from './EditorReadOnlyContext';
 
 const LANGUAGE_OPTIONS = [
   { value: '', label: '纯文本' },
@@ -22,6 +23,7 @@ const LANGUAGE_OPTIONS = [
 ];
 
 export function CodeBlockView({ node, updateAttributes }: NodeViewProps) {
+  const readOnly = useEditorReadOnly();
   const [copied, setCopied] = useState(false);
   const currentLang = (node.attrs.language as string) || '';
 
@@ -42,7 +44,9 @@ export function CodeBlockView({ node, updateAttributes }: NodeViewProps) {
                   ? 'yaml'
                   : currentLang;
 
-  const hasOption = LANGUAGE_OPTIONS.some((opt) => opt.value === normalizedLang);
+  const matchedOption = LANGUAGE_OPTIONS.find((opt) => opt.value === normalizedLang);
+  const hasOption = Boolean(matchedOption);
+  const displayLabel = matchedOption ? matchedOption.label : normalizedLang || '纯文本';
 
   const handleCopy = useCallback(async () => {
     const text = node.textContent;
@@ -68,33 +72,39 @@ export function CodeBlockView({ node, updateAttributes }: NodeViewProps) {
         contentEditable={false}
         className="flex items-center justify-between px-3 py-1.5 bg-[var(--code-header)] border-b border-paper-border text-xs text-paper-muted select-none"
       >
-        <div className="relative inline-flex items-center">
-          <select
-            value={normalizedLang}
-            onChange={(e) => updateAttributes({ language: e.target.value || null })}
-            aria-label="选择代码语言"
-            className="appearance-none bg-transparent pl-1.5 pr-6 py-0.5 rounded-md font-mono text-[12px] text-paper-muted hover:text-paper-ink hover:bg-paper-hover focus:outline-none focus:ring-1 focus:ring-paper-accent/50 cursor-pointer transition-colors"
-          >
-            {LANGUAGE_OPTIONS.map((opt) => (
-              <option
-                key={opt.value || 'plain'}
-                value={opt.value}
-                className="bg-paper-elevated text-paper-ink"
-              >
-                {opt.label}
-              </option>
-            ))}
-            {!hasOption && normalizedLang && (
-              <option value={normalizedLang} className="bg-paper-elevated text-paper-ink">
-                {normalizedLang}
-              </option>
-            )}
-          </select>
-          <ChevronDown
-            className="w-3 h-3 pointer-events-none absolute right-1.5 text-paper-faint"
-            aria-hidden="true"
-          />
-        </div>
+        {readOnly ? (
+          <span className="pl-1.5 py-0.5 font-mono text-[12px] text-paper-muted">
+            {displayLabel}
+          </span>
+        ) : (
+          <div className="relative inline-flex items-center">
+            <select
+              value={normalizedLang}
+              onChange={(e) => updateAttributes({ language: e.target.value || null })}
+              aria-label="选择代码语言"
+              className="appearance-none bg-transparent pl-1.5 pr-6 py-0.5 rounded-md font-mono text-[12px] text-paper-muted hover:text-paper-ink hover:bg-paper-hover focus:outline-none focus:ring-1 focus:ring-paper-accent/50 cursor-pointer transition-colors"
+            >
+              {LANGUAGE_OPTIONS.map((opt) => (
+                <option
+                  key={opt.value || 'plain'}
+                  value={opt.value}
+                  className="bg-paper-elevated text-paper-ink"
+                >
+                  {opt.label}
+                </option>
+              ))}
+              {!hasOption && normalizedLang && (
+                <option value={normalizedLang} className="bg-paper-elevated text-paper-ink">
+                  {normalizedLang}
+                </option>
+              )}
+            </select>
+            <ChevronDown
+              className="w-3 h-3 pointer-events-none absolute right-1.5 text-paper-faint"
+              aria-hidden="true"
+            />
+          </div>
+        )}
 
         <button
           type="button"

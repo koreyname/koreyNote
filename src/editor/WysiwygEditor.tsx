@@ -18,10 +18,12 @@ import {
   useRef,
   useState,
 } from 'react';
+import { ImageLightbox, type LightboxImage } from '../components/ImageLightbox';
 import { MathModal } from '../components/MathModal';
 import type { OutlineHeading, UploadedAsset } from '../types';
 import { slugifyHeading } from '../utils/markdown';
 import { CodeBlockView } from './CodeBlockView';
+import { EditorReadOnlyContext } from './EditorReadOnlyContext';
 import { EditorToolbar } from './EditorToolbar';
 import { MathBlock, MathInline, type MathEditPayload } from './MathNodes';
 import { SLASH_COMMANDS, SlashCommandMenu, type SlashCommandItem } from './SlashCommandMenu';
@@ -48,6 +50,7 @@ export interface WysiwygEditorHandle {
 interface WysiwygEditorProps {
   noteKey: string;
   initialMarkdown: string;
+  readOnly?: boolean;
   uploading: boolean;
   onMarkdownChange: (markdown: string) => void;
   onUploadFiles: (files: File[]) => Promise<UploadedAsset[]>;
@@ -81,7 +84,15 @@ function clampMenuPosition(top: number, left: number, menuHeight = 300, menuWidt
 
 export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>(
   function WysiwygEditor(
-    { noteKey, initialMarkdown, uploading, onMarkdownChange, onUploadFiles, onActiveHeadingChange },
+    {
+      noteKey,
+      initialMarkdown,
+      readOnly = false,
+      uploading,
+      onMarkdownChange,
+      onUploadFiles,
+      onActiveHeadingChange,
+    },
     ref
   ) {
     const scrollContainerRef = useRef<HTMLDivElement | null>(null);
@@ -89,6 +100,8 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
     const videoInputRef = useRef<HTMLInputElement | null>(null);
     const lastLoadedKeyRef = useRef<string>('');
     const suppressUpdateRef = useRef<boolean>(false);
+    const readOnlyRef = useRef<boolean>(readOnly);
+    readOnlyRef.current = readOnly;
     const onUploadFilesRef = useRef(onUploadFiles);
     const onMarkdownChangeRef = useRef(onMarkdownChange);
     const slashStateRef = useRef<SlashState>({
@@ -103,6 +116,7 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
     const [dragOver, setDragOver] = useState(false);
     const [tablePos, setTablePos] = useState<{ top: number; left: number } | null>(null);
     const [slashState, setSlashState] = useState<SlashState>(slashStateRef.current);
+    const [lightboxImage, setLightboxImage] = useState<LightboxImage | null>(null);
     const [mathModal, setMathModal] = useState<MathModalState>({
       open: false,
       mode: 'block',
@@ -144,6 +158,7 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
     filteredCommandsRef.current = filteredCommands;
 
     const handleEditMath = useCallback((payload: MathEditPayload) => {
+      if (readOnlyRef.current) return;
       const pos = payload.getPos();
       setMathModal({
         open: true,
@@ -263,7 +278,7 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
     executeSlashCommandRef.current = executeSlashCommand;
 
     const updateTableFloatingPos = useCallback((ed: NonNullable<typeof editorRef.current>) => {
-      if (!ed.isActive('table')) {
+      if (readOnlyRef.current || !ed.isActive('table')) {
         setTablePos(null);
         return;
       }
@@ -295,6 +310,10 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
 
     const detectSlashTrigger = useCallback(
       (ed: NonNullable<typeof editorRef.current>) => {
+        if (readOnlyRef.current) {
+          closeSlash();
+          return;
+        }
         const { selection } = ed.state;
         if (!selection.empty) {
           closeSlash();
@@ -354,6 +373,7 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
           allowBase64: false,
           HTMLAttributes: {
             class: 'rounded-lg border border-paper-border max-w-full h-auto',
+            referrerpolicy: 'no-referrer',
           },
         }),
         Table.configure({
@@ -378,6 +398,7 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
 
     const editor = useEditor({
       extensions,
+      editable: !readOnly,
       content: initialMarkdown,
       contentType: 'markdown',
       editorProps: {
@@ -386,6 +407,7 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
           spellcheck: 'false',
         },
         handleKeyDown(_view, event) {
+          if (readOnlyRef.current) return false;
           if (slashStateRef.current.open) {
             const list = filteredCommandsRef.current;
             if (event.key === 'ArrowDown') {
@@ -424,6 +446,7 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
           return false;
         },
         handlePaste(_view, event) {
+          if (readOnlyRef.current) return false;
           const items = event.clipboardData?.items;
           if (!items) return false;
           const files: File[] = [];
@@ -463,6 +486,7 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
           return false;
         },
         handleDrop(_view, event) {
+          if (readOnlyRef.current) return false;
           const dtFiles = event.dataTransfer?.files;
           if (!dtFiles || dtFiles.length === 0) return false;
           const files: File[] = [];
@@ -480,13 +504,14 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
         },
       },
       onUpdate({ editor: ed }) {
-        if (suppressUpdateRef.current) return;
+        if (suppressUpdateRef.current || readOnlyRef.current) return;
         const md = ed.getMarkdown();
         onMarkdownChangeRef.current(md);
         detectSlashTrigger(ed);
         updateTableFloatingPos(ed);
       },
       onSelectionUpdate({ editor: ed }) {
+        if (readOnlyRef.current) return;
         detectSlashTrigger(ed);
         updateTableFloatingPos(ed);
       },
@@ -499,6 +524,22 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
 
     editorRef.current = editor;
 
+    // Sync editable state without triggering document update / dirty flag
+    useEffect(() => {
+      if (!editor) return;
+      if (editor.isEditable !== !readOnly) {
+        editor.setEditable(!readOnly, false);
+      }
+      if (readOnly) {
+        closeSlash();
+        setTablePos(null);
+        setDragOver(false);
+        setMathModal((prev) => (prev.open ? { ...prev, open: false } : prev));
+      } else {
+        setLightboxImage(null);
+      }
+    }, [editor, readOnly, closeSlash]);
+
     // Reload content only when noteKey changes (switching notes, restoring draft, or switching back from source)
     useEffect(() => {
       if (!editor) return;
@@ -509,6 +550,7 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
       suppressUpdateRef.current = false;
       closeSlash();
       setTablePos(null);
+      setLightboxImage(null);
       if (scrollContainerRef.current) {
         scrollContainerRef.current.scrollTop = 0;
       }
@@ -621,21 +663,40 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
       setMathModal((prev) => ({ ...prev, open: false }));
     };
 
+    const handleCanvasClick = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
+      if (!readOnlyRef.current) return;
+      const target = e.target;
+      if (target instanceof HTMLImageElement) {
+        const src = target.currentSrc || target.getAttribute('src') || '';
+        if (src) {
+          e.preventDefault();
+          e.stopPropagation();
+          setLightboxImage({
+            src,
+            alt: target.getAttribute('alt') || '',
+          });
+        }
+      }
+    }, []);
+
     return (
       <div
         className="flex-1 min-h-0 flex flex-col relative overflow-hidden bg-paper-bg"
         onDragOver={(e) => {
+          if (readOnly) return;
           if (e.dataTransfer?.types.includes('Files')) {
             e.preventDefault();
             setDragOver(true);
           }
         }}
         onDragLeave={(e) => {
+          if (readOnly) return;
           if (e.currentTarget === e.target || !e.currentTarget.contains(e.relatedTarget as Node)) {
             setDragOver(false);
           }
         }}
         onDrop={(e) => {
+          if (readOnly) return;
           setDragOver(false);
           const dtFiles = e.dataTransfer?.files;
           if (!dtFiles || dtFiles.length === 0) return;
@@ -648,16 +709,18 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
           }
         }}
       >
-        {/* Yuque-style top formatting toolbar */}
-        <EditorToolbar
-          editor={editor}
-          uploading={uploading}
-          onTriggerImageUpload={() => imageInputRef.current?.click()}
-          onTriggerVideoUpload={() => videoInputRef.current?.click()}
-          onOpenNewMath={() =>
-            setMathModal({ open: true, mode: 'block', initialLatex: '', isNew: true })
-          }
-        />
+        {/* Yuque-style top formatting toolbar (hidden in Reading Mode) */}
+        {!readOnly && (
+          <EditorToolbar
+            editor={editor}
+            uploading={uploading}
+            onTriggerImageUpload={() => imageInputRef.current?.click()}
+            onTriggerVideoUpload={() => videoInputRef.current?.click()}
+            onOpenNewMath={() =>
+              setMathModal({ open: true, mode: 'block', initialLatex: '', isNew: true })
+            }
+          />
+        )}
 
         {/* Hidden file inputs */}
         <input
@@ -684,26 +747,33 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
         />
 
         {/* Uploading inline subtle banner */}
-        {uploading && (
+        {!readOnly && uploading && (
           <div className="px-4 py-1.5 bg-paper-accent-soft border-b border-paper-border flex items-center justify-center gap-2 text-[12.5px] text-paper-accent shrink-0">
             <Loader2 className="w-3.5 h-3.5 animate-spin" />
             <span>正在上传媒体文件至 Google Drive assets 目录…</span>
           </div>
         )}
 
-        {/* Single-column warm-paper writing canvas */}
+        {/* Single-column warm-paper reading / writing canvas */}
         <div
           ref={scrollContainerRef}
           onScroll={handleScroll}
-          className="flex-1 min-h-0 overflow-y-auto px-5 sm:px-10 py-8 sm:py-10"
+          className={`flex-1 min-h-0 overflow-y-auto px-5 sm:px-10 ${
+            readOnly ? 'py-9 sm:py-12' : 'py-8 sm:py-10'
+          }`}
         >
-          <div className="max-w-[74ch] mx-auto">
-            <EditorContent editor={editor} />
-          </div>
+          <EditorReadOnlyContext.Provider value={readOnly}>
+            <div
+              onClick={handleCanvasClick}
+              className={`max-w-[74ch] mx-auto ${readOnly ? 'tiptap-readonly' : ''}`}
+            >
+              <EditorContent editor={editor} />
+            </div>
+          </EditorReadOnlyContext.Provider>
         </div>
 
         {/* Drag-and-drop overlay */}
-        {dragOver && (
+        {!readOnly && dragOver && (
           <div className="pointer-events-none absolute inset-3 z-40 rounded-2xl border-2 border-dashed border-paper-accent bg-paper-accent-soft/75 flex flex-col items-center justify-center gap-2 text-paper-accent backdrop-blur-[1px]">
             <Upload className="w-7 h-7" />
             <span className="text-sm font-medium">松开即可上传图片或 MP4 视频</span>
@@ -712,28 +782,35 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
         )}
 
         {/* Slash command floating menu */}
-        <SlashCommandMenu
-          open={slashState.open}
-          items={filteredCommands}
-          selectedIndex={slashState.selectedIndex}
-          position={slashState.position}
-          onSelect={executeSlashCommand}
-          onHover={(index) => updateSlash({ ...slashStateRef.current, selectedIndex: index })}
-        />
+        {!readOnly && (
+          <SlashCommandMenu
+            open={slashState.open}
+            items={filteredCommands}
+            selectedIndex={slashState.selectedIndex}
+            position={slashState.position}
+            onSelect={executeSlashCommand}
+            onHover={(index) => updateSlash({ ...slashStateRef.current, selectedIndex: index })}
+          />
+        )}
 
         {/* Table floating action bar */}
-        <TableFloatingBar editor={editor} position={tablePos} />
+        {!readOnly && <TableFloatingBar editor={editor} position={tablePos} />}
 
         {/* Math live-edit modal */}
-        <MathModal
-          open={mathModal.open}
-          mode={mathModal.mode}
-          initialLatex={mathModal.initialLatex}
-          isNew={mathModal.isNew}
-          onConfirm={handleConfirmMath}
-          onDelete={!mathModal.isNew ? handleDeleteMath : undefined}
-          onClose={() => setMathModal((prev) => ({ ...prev, open: false }))}
-        />
+        {!readOnly && (
+          <MathModal
+            open={mathModal.open}
+            mode={mathModal.mode}
+            initialLatex={mathModal.initialLatex}
+            isNew={mathModal.isNew}
+            onConfirm={handleConfirmMath}
+            onDelete={!mathModal.isNew ? handleDeleteMath : undefined}
+            onClose={() => setMathModal((prev) => ({ ...prev, open: false }))}
+          />
+        )}
+
+        {/* Fullscreen image preview lightbox (Reading Mode) */}
+        <ImageLightbox image={lightboxImage} onClose={() => setLightboxImage(null)} />
       </div>
     );
   }

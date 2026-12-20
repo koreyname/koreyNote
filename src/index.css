@@ -809,6 +809,36 @@ body {
   color: var(--text-primary);
 }
 
+/* Reading mode interactive affordances */
+.tiptap-readonly ul[data-type="taskList"] li > label,
+.tiptap-readonly ul[data-type="taskList"] li > label input[type="checkbox"] {
+  pointer-events: none;
+  cursor: default;
+}
+
+.tiptap-readonly a {
+  cursor: pointer;
+  transition: opacity 150ms ease;
+}
+
+.tiptap-readonly a:hover {
+  opacity: 0.78;
+  text-decoration-thickness: 1.5px;
+}
+
+.tiptap-readonly img {
+  cursor: zoom-in;
+  transition: border-color 160ms ease, opacity 160ms ease;
+}
+
+.tiptap-readonly img:hover {
+  border-color: var(--accent-primary);
+}
+
+.tiptap-readonly img.ProseMirror-selectednode {
+  outline: none;
+}
+
 /* Smooth subtle animations */
 @keyframes fadeSlideIn {
   from {

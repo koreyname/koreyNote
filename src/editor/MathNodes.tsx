@@ -2,6 +2,7 @@ import { InputRule, Node } from '@tiptap/core';
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from '@tiptap/react';
 import katex from 'katex';
 import { useEffect, useRef } from 'react';
+import { useEditorReadOnly } from './EditorReadOnlyContext';
 
 export interface MathEditPayload {
   kind: 'inline' | 'block';
@@ -82,6 +83,7 @@ function MathRender({ latex, displayMode }: { latex: string; displayMode: boolea
 }
 
 function MathInlineView({ node, getPos, selected, extension }: NodeViewProps) {
+  const readOnly = useEditorReadOnly();
   const latex = (node.attrs.latex as string) || '';
   const options = extension.options as MathExtensionOptions;
 
@@ -89,16 +91,24 @@ function MathInlineView({ node, getPos, selected, extension }: NodeViewProps) {
     <NodeViewWrapper
       as="span"
       contentEditable={false}
-      onClick={(e: React.MouseEvent) => {
-        e.stopPropagation();
-        options.onEditMath?.({ kind: 'inline', latex, getPos });
-      }}
-      title="点击编辑公式"
-      className={`inline-flex items-center px-1.5 py-0.5 mx-0.5 rounded-md cursor-pointer transition-colors align-middle ${
-        selected
-          ? 'bg-paper-accent-soft ring-1 ring-paper-accent/50'
-          : 'hover:bg-paper-hover'
-      }`}
+      onClick={
+        readOnly
+          ? undefined
+          : (e: React.MouseEvent) => {
+              e.stopPropagation();
+              options.onEditMath?.({ kind: 'inline', latex, getPos });
+            }
+      }
+      title={readOnly ? undefined : '点击编辑公式'}
+      className={
+        readOnly
+          ? 'inline-flex items-center px-0.5 align-middle'
+          : `inline-flex items-center px-1.5 py-0.5 mx-0.5 rounded-md cursor-pointer transition-colors align-middle ${
+              selected
+                ? 'bg-paper-accent-soft ring-1 ring-paper-accent/50'
+                : 'hover:bg-paper-hover'
+            }`
+      }
     >
       <MathRender latex={latex} displayMode={false} />
     </NodeViewWrapper>
@@ -106,6 +116,7 @@ function MathInlineView({ node, getPos, selected, extension }: NodeViewProps) {
 }
 
 function MathBlockView({ node, getPos, selected, extension }: NodeViewProps) {
+  const readOnly = useEditorReadOnly();
   const latex = (node.attrs.latex as string) || '';
   const options = extension.options as MathExtensionOptions;
 
@@ -113,16 +124,24 @@ function MathBlockView({ node, getPos, selected, extension }: NodeViewProps) {
     <NodeViewWrapper
       as="div"
       contentEditable={false}
-      onClick={(e: React.MouseEvent) => {
-        e.stopPropagation();
-        options.onEditMath?.({ kind: 'block', latex, getPos });
-      }}
-      title="点击编辑 LaTeX 块级公式"
-      className={`tiptap-math-block my-4 px-5 py-4 rounded-xl border text-center overflow-x-auto cursor-pointer transition-colors ${
-        selected
-          ? 'border-paper-accent bg-paper-accent-soft/40 ring-2 ring-paper-accent/20'
-          : 'border-paper-border bg-paper-elevated hover:border-paper-accent/50'
-      }`}
+      onClick={
+        readOnly
+          ? undefined
+          : (e: React.MouseEvent) => {
+              e.stopPropagation();
+              options.onEditMath?.({ kind: 'block', latex, getPos });
+            }
+      }
+      title={readOnly ? undefined : '点击编辑 LaTeX 块级公式'}
+      className={
+        readOnly
+          ? 'tiptap-math-block my-4 px-5 py-4 rounded-xl border border-paper-border bg-paper-elevated text-center overflow-x-auto'
+          : `tiptap-math-block my-4 px-5 py-4 rounded-xl border text-center overflow-x-auto cursor-pointer transition-colors ${
+              selected
+                ? 'border-paper-accent bg-paper-accent-soft/40 ring-2 ring-paper-accent/20'
+                : 'border-paper-border bg-paper-elevated hover:border-paper-accent/50'
+            }`
+      }
     >
       <MathRender latex={latex} displayMode={true} />
     </NodeViewWrapper>

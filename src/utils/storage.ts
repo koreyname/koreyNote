@@ -68,12 +68,12 @@ export function saveTheme(theme: ThemeMode): void {
 export function loadViewMode(): ViewMode {
   try {
     const raw = localStorage.getItem(KEYS.viewMode);
-    if (raw === 'source') {
-      return 'source';
+    if (raw === 'source' || raw === 'wysiwyg' || raw === 'reading') {
+      return raw;
     }
-    return 'wysiwyg';
+    return 'reading';
   } catch {
-    return 'wysiwyg';
+    return 'reading';
   }
 }
 
