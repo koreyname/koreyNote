@@ -223,3 +223,24 @@ export function findParentFolderId(root: DriveNode | null, targetId: string): st
   };
   return dfs(root) || root.id;
 }
+
+export function renameNodeInTree(
+  root: DriveNode | null,
+  targetId: string,
+  newName: string
+): DriveNode | null {
+  if (!root) return null;
+  if (root.id === targetId) {
+    return { ...root, name: newName };
+  }
+  if (!root.children) return root;
+
+  let changed = false;
+  const nextChildren = root.children.map((child) => {
+    const updated = renameNodeInTree(child, targetId, newName);
+    if (updated !== child) changed = true;
+    return updated || child;
+  });
+
+  return changed ? { ...root, children: nextChildren } : root;
+}

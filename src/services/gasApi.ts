@@ -157,6 +157,22 @@ export async function deleteDriveNode(
   });
 }
 
+export async function renameDriveNode(
+  config: ApiConfig,
+  params: { id: string; type: NodeType; newName: string }
+): Promise<{ id: string; name: string }> {
+  const res = await postGas(config, {
+    action: 'rename',
+    id: params.id,
+    type: params.type,
+    newName: params.newName,
+  });
+  return {
+    id: res.id || params.id,
+    name: res.name || params.newName,
+  };
+}
+
 export function fileToRawBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();

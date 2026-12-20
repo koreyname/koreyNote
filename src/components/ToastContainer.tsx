@@ -38,7 +38,8 @@ export function ToastContainer({ toasts, onDismiss }: ToastContainerProps) {
   return (
     <div
       aria-live="polite"
-      className="fixed top-4 right-4 z-[60] flex flex-col gap-2 w-full max-w-[360px] pointer-events-none px-4 sm:px-0"
+      style={{ top: 'calc(env(safe-area-inset-top, 0px) + 1rem)' }}
+      className="fixed right-4 z-[60] flex flex-col gap-2 w-full max-w-[360px] pointer-events-none px-4 sm:px-0"
     >
       {toasts.map((toast) => {
         const config = KIND_STYLES[toast.kind];

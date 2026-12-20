@@ -139,6 +139,33 @@ function doPost(e) {
         return jsonResponse({ success: true });
       }
 
+      case 'rename': {
+        if (!body.id || !body.newName) {
+          return jsonResponse({ success: false, error: '缺少 id 或 newName 参数' });
+        }
+        const trimmedName = String(body.newName).trim();
+        if (!trimmedName || /[\\/]/.test(trimmedName)) {
+          return jsonResponse({ success: false, error: '名称不能为空或包含斜杠字符' });
+        }
+        if (body.type === 'folder') {
+          const targetFolder = DriveApp.getFolderById(body.id);
+          targetFolder.setName(trimmedName);
+          return jsonResponse({
+            success: true,
+            id: targetFolder.getId(),
+            name: targetFolder.getName(),
+          });
+        }
+        const finalFileName = /\.md$/i.test(trimmedName) ? trimmedName : trimmedName + '.md';
+        const targetFile = DriveApp.getFileById(body.id);
+        targetFile.setName(finalFileName);
+        return jsonResponse({
+          success: true,
+          id: targetFile.getId(),
+          name: targetFile.getName(),
+        });
+      }
+
       case 'uploadAsset': {
         if (!body.base64) {
           return jsonResponse({ success: false, error: '缺少 base64 文件内容' });
@@ -316,6 +343,7 @@ npm run preview
 | 新建笔记 | `save` | `token`, `folderId?`, `name`, `content` | `{ "success": true, "id", "name" }` |
 | 新建项目文件夹 | `createFolder` | `token`, `parentId?`, `name` | `{ "success": true, "id", "name" }` |
 | 删除文件/文件夹 | `delete` | `token`, `id`, `type` (`"file"` \| `"folder"`) | `{ "success": true }` |
+| 重命名文件/文件夹 | `rename` | `token`, `id`, `type` (`"file"` \| `"folder"`), `newName` | `{ "success": true, "id", "name" }` |
 | 上传图片/视频 | `uploadAsset` | `token`, `folderId?`, `fileName`, `mimeType`, `base64` | `{ "success": true, "id", "name", "type": "image" \| "video", "url" }` |
 
 ---

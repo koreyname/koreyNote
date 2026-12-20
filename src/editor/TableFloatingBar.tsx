@@ -27,7 +27,7 @@ export function TableFloatingBar({ editor, position }: TableFloatingBarProps) {
       aria-label="表格操作条"
       style={{ top: position.top, left: position.left }}
       onMouseDown={(e) => e.preventDefault()}
-      className="fixed z-40 flex items-center gap-0.5 px-1.5 py-1 rounded-xl bg-paper-elevated border border-paper-border shadow-md animate-fade-slide-in"
+      className="fixed z-40 flex items-center gap-0.5 px-1.5 py-1 max-w-[calc(100vw-24px)] overflow-x-auto no-scrollbar rounded-xl bg-paper-elevated border border-paper-border shadow-md animate-fade-slide-in"
     >
       <button
         type="button"

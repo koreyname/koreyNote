@@ -8,6 +8,7 @@ import {
   ImagePlus,
   ListTree,
   Loader2,
+  Menu,
   Moon,
   PanelLeftOpen,
   Save,
@@ -22,7 +23,12 @@ import {
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
 } from 'react';
-import { ConfirmDeleteModal, CreateItemModal, SettingsModal } from './components/Modals';
+import {
+  ConfirmDeleteModal,
+  CreateItemModal,
+  RenameModal,
+  SettingsModal,
+} from './components/Modals';
 import { OutlinePanel } from './components/OutlinePanel';
 import { Sidebar } from './components/Sidebar';
 import { ToastContainer } from './components/ToastContainer';
@@ -35,6 +41,7 @@ import {
   listDriveTree,
   MAX_ASSET_BYTES,
   readNote,
+  renameDriveNode,
   saveExistingNote,
   uploadAssetFile,
 } from './services/gasApi';
@@ -46,6 +53,7 @@ import type {
   DriveNode,
   LocalDraft,
   OutlineHeading,
+  RenameModalState,
   SaveState,
   ThemeMode,
   ToastItem,
@@ -62,6 +70,7 @@ import {
   findNodePath,
   findParentFolderId,
   formatRelativeTime,
+  renameNodeInTree,
   stripMdExtension,
 } from './utils/markdown';
 import {
@@ -103,7 +112,9 @@ export default function App() {
   // Preferences & Config
   const [theme, setTheme] = useState<ThemeMode>(() => loadTheme());
   const [apiConfig, setApiConfig] = useState<ApiConfig | null>(() => loadApiConfig());
-  const [sidebarOpen, setSidebarOpen] = useState<boolean>(() => loadSidebarOpen());
+  const [sidebarOpen, setSidebarOpen] = useState<boolean>(() =>
+    typeof window !== 'undefined' && window.innerWidth < 768 ? false : loadSidebarOpen()
+  );
   const [outlineOpen, setOutlineOpen] = useState<boolean>(() => loadOutlineOpen());
   const [viewMode, setViewMode] = useState<ViewMode>(() => loadViewMode());
 
@@ -138,6 +149,12 @@ export default function App() {
     node: null,
   });
   const [deleteSubmitting, setDeleteSubmitting] = useState<boolean>(false);
+  const [renameModal, setRenameModal] = useState<RenameModalState>({
+    open: false,
+    node: null,
+  });
+  const [renameSubmitting, setRenameSubmitting] = useState<boolean>(false);
+  const [renameError, setRenameError] = useState<string | null>(null);
 
   // Toasts
   const [toasts, setToasts] = useState<ToastItem[]>([]);
@@ -175,7 +192,11 @@ export default function App() {
     saveTheme(theme);
   }, [theme]);
 
-  useEffect(() => saveSidebarOpen(sidebarOpen), [sidebarOpen]);
+  useEffect(() => {
+    if (typeof window !== 'undefined' && window.innerWidth >= 768) {
+      saveSidebarOpen(sidebarOpen);
+    }
+  }, [sidebarOpen]);
   useEffect(() => saveOutlineOpen(outlineOpen), [outlineOpen]);
   useEffect(() => saveViewMode(viewMode), [viewMode]);
 
@@ -384,7 +405,7 @@ export default function App() {
     async (node: DriveNode) => {
       if (!apiConfig) return;
       if (activeNote?.id === node.id) {
-        if (window.innerWidth < 1024) setSidebarOpen(false);
+        if (window.innerWidth < 768) setSidebarOpen(false);
         return;
       }
 
@@ -424,7 +445,7 @@ export default function App() {
         }
 
         if (sourceRef.current) sourceRef.current.scrollTop = 0;
-        if (window.innerWidth < 1024) setSidebarOpen(false);
+        if (window.innerWidth < 768) setSidebarOpen(false);
       } catch (err) {
         pushToast('error', err instanceof Error ? err.message : '读取笔记失败', 5000);
       } finally {
@@ -603,6 +624,53 @@ export default function App() {
     }
   };
 
+  // Open rename modal
+  const openRenameModal = useCallback((node: DriveNode) => {
+    setRenameError(null);
+    setRenameModal({ open: true, node });
+  }, []);
+
+  // Confirm rename
+  const handleConfirmRename = async (newName: string) => {
+    if (!apiConfig || !renameModal.node) return;
+    const target = renameModal.node;
+    setRenameSubmitting(true);
+    setRenameError(null);
+    try {
+      const result = await renameDriveNode(apiConfig, {
+        id: target.id,
+        type: target.type,
+        newName,
+      });
+      const finalName = result.name || newName;
+
+      // Update left sidebar tree immediately without re-fetching the whole tree
+      setTree((prev) => renameNodeInTree(prev, target.id, finalName));
+
+      // Update active note title if renamed
+      if (activeNote && activeNote.id === target.id) {
+        setActiveNote((prev) => (prev ? { ...prev, name: finalName } : prev));
+      }
+
+      // Keep local draft filename metadata aligned if a draft exists
+      if (target.type === 'file') {
+        const draft = getDraft(target.id);
+        if (draft) {
+          saveDraft({ ...draft, name: finalName });
+        }
+      }
+
+      setRenameModal({ open: false, node: null });
+      pushToast('success', '重命名成功', 2600);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '重命名失败';
+      setRenameError(msg);
+      pushToast('error', msg, 5000);
+    } finally {
+      setRenameSubmitting(false);
+    }
+  };
+
   // Draft recovery handlers
   const handleRestoreDraft = () => {
     if (!pendingDraft || !activeNote) return;
@@ -718,7 +786,7 @@ export default function App() {
           bumpSessionKey(WELCOME_NOTE_ID);
           setPendingDraft(null);
           setSaveState('saved');
-          if (window.innerWidth < 1024) setSidebarOpen(false);
+          if (window.innerWidth < 768) setSidebarOpen(false);
         }}
         onCreateNote={(parentId, parentName) =>
           setCreateModal({ open: true, type: 'file', parentId, parentName })
@@ -726,6 +794,7 @@ export default function App() {
         onCreateFolder={(parentId, parentName) =>
           setCreateModal({ open: true, type: 'folder', parentId, parentName })
         }
+        onRenameNode={openRenameModal}
         onDeleteNode={(node) => setDeleteModal({ open: true, node })}
         onRefresh={() => apiConfig && void fetchTree(apiConfig)}
         onOpenSettings={() => {
@@ -739,18 +808,19 @@ export default function App() {
       {/* Right Main Workspace */}
       <main className="flex-1 min-w-0 flex flex-col h-full overflow-hidden">
         {/* Top Toolbar */}
-        <header className="h-13 px-3 sm:px-4 border-b border-paper-border bg-paper-bg flex items-center justify-between gap-3 shrink-0">
+        <header className="min-h-13 pt-[env(safe-area-inset-top,0px)] px-3 sm:px-4 border-b border-paper-border bg-paper-bg flex items-center justify-between gap-2 sm:gap-3 shrink-0">
           {/* Left: Expand sidebar button & active note title */}
-          <div className="flex items-center gap-2 min-w-0">
+          <div className="flex items-center gap-2 min-w-0 h-13">
             {!sidebarOpen && (
               <button
                 type="button"
                 onClick={() => setSidebarOpen(true)}
-                title="展开侧边栏"
-                aria-label="展开侧边栏"
+                title="打开目录菜单"
+                aria-label="打开目录菜单"
                 className="p-1.5 rounded-lg text-paper-muted hover:text-paper-ink hover:bg-paper-hover transition-colors shrink-0 cursor-pointer"
               >
-                <PanelLeftOpen className="w-4 h-4" />
+                <Menu className="w-5 h-5 md:hidden" />
+                <PanelLeftOpen className="w-4 h-4 hidden md:block" />
               </button>
             )}
 
@@ -762,12 +832,29 @@ export default function App() {
                     {breadcrumbPath} /
                   </span>
                 )}
-                <h1
-                  className="text-[14.5px] font-medium text-paper-ink truncate"
-                  title={activeNote.name}
-                >
-                  {activeNote.name}
-                </h1>
+                {activeNote.isWelcome || !apiConfig ? (
+                  <h1
+                    className="text-[14.5px] font-medium text-paper-ink truncate"
+                    title={activeNote.name}
+                  >
+                    {activeNote.name}
+                  </h1>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      openRenameModal({
+                        id: activeNote.id,
+                        name: activeNote.name,
+                        type: 'file',
+                      })
+                    }
+                    title="点击重命名当前笔记"
+                    className="text-[14.5px] font-medium text-paper-ink truncate px-1.5 py-0.5 -mx-1.5 rounded-md hover:bg-paper-hover transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-paper-accent/40"
+                  >
+                    {activeNote.name}
+                  </button>
+                )}
               </div>
             ) : (
               <span className="text-[14px] text-paper-faint whitespace-nowrap">未选择笔记</span>
@@ -953,9 +1040,9 @@ export default function App() {
               />
             ) : (
               <div className="flex-1 min-h-0 flex flex-col overflow-hidden bg-paper-bg">
-                <div className="h-10 px-4 border-b border-paper-border flex items-center justify-between text-[12px] text-paper-muted shrink-0">
-                  <span>Markdown 源码视图 · 切换回「所见即所得」自动渲染</span>
-                  <div className="flex items-center gap-2">
+                <div className="h-10 px-3 sm:px-4 border-b border-paper-border flex flex-nowrap items-center justify-between gap-3 text-[12px] text-paper-muted overflow-x-auto no-scrollbar whitespace-nowrap shrink-0">
+                  <span className="shrink-0">Markdown 源码视图 · 切换回「所见即所得」自动渲染</span>
+                  <div className="flex items-center gap-2 shrink-0">
                     <input
                       ref={sourceFileInputRef}
                       type="file"
@@ -1019,8 +1106,8 @@ export default function App() {
 
             {/* Quiet Bottom Word Count & Metadata Strip */}
             {activeNote && textStats && (
-              <footer className="h-8 px-4 border-t border-paper-border bg-paper-bg flex items-center justify-between text-[12px] text-paper-faint shrink-0 select-none">
-                <div className="flex items-center gap-2 tabular-nums whitespace-nowrap overflow-hidden">
+              <footer className="min-h-8 pb-[env(safe-area-inset-bottom,0px)] px-4 border-t border-paper-border bg-paper-bg flex items-center justify-between text-[12px] text-paper-faint shrink-0 select-none">
+                <div className="h-8 flex items-center gap-2 tabular-nums whitespace-nowrap overflow-hidden">
                   <span>{textStats.words} 字</span>
                   <span aria-hidden="true">·</span>
                   <span>{textStats.chars} 字符</span>
@@ -1096,6 +1183,18 @@ export default function App() {
         deleting={deleteSubmitting}
         onConfirm={() => void handleConfirmDelete()}
         onClose={() => setDeleteModal({ open: false, node: null })}
+      />
+
+      <RenameModal
+        open={renameModal.open}
+        node={renameModal.node}
+        submitting={renameSubmitting}
+        errorMessage={renameError}
+        onConfirm={(newName) => void handleConfirmRename(newName)}
+        onClose={() => {
+          setRenameModal({ open: false, node: null });
+          setRenameError(null);
+        }}
       />
 
       {/* Toast Notifications */}

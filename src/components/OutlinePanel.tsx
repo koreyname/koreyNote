@@ -12,7 +12,7 @@ export function OutlinePanel({ headings, activeId, onSelect, onClose }: OutlineP
   return (
     <aside
       aria-label="文章大纲目录"
-      className="w-[240px] shrink-0 border-l border-paper-border bg-paper-sidebar/70 flex flex-col h-full overflow-hidden"
+      className="w-[240px] shrink-0 border-l border-paper-border bg-paper-sidebar/95 sm:bg-paper-sidebar/70 flex flex-col h-full overflow-hidden safe-pt safe-pr"
     >
       <div className="h-11 px-3.5 flex items-center justify-between border-b border-paper-border shrink-0">
         <div className="flex items-center gap-2 text-xs font-medium text-paper-muted whitespace-nowrap">
@@ -69,7 +69,7 @@ export function OutlinePanel({ headings, activeId, onSelect, onClose }: OutlineP
         )}
       </div>
 
-      <div className="px-3.5 py-2 border-t border-paper-border text-[12px] text-paper-faint tabular-nums shrink-0">
+      <div className="px-3.5 pt-2 pb-[calc(env(safe-area-inset-bottom,0px)+0.5rem)] border-t border-paper-border text-[12px] text-paper-faint tabular-nums shrink-0">
         共 {headings.length} 个标题
       </div>
     </aside>

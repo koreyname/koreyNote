@@ -8,6 +8,7 @@ import {
   FolderPlus,
   Moon,
   PanelLeftClose,
+  Pencil,
   RefreshCw,
   Search,
   Settings,
@@ -35,6 +36,7 @@ interface SidebarProps {
   onSelectWelcome: () => void;
   onCreateNote: (parentId?: string, parentName?: string) => void;
   onCreateFolder: (parentId?: string, parentName?: string) => void;
+  onRenameNode: (node: DriveNode) => void;
   onDeleteNode: (node: DriveNode) => void;
   onRefresh: () => void;
   onOpenSettings: () => void;
@@ -58,6 +60,7 @@ export function Sidebar({
   onSelectWelcome,
   onCreateNote,
   onCreateFolder,
+  onRenameNode,
   onDeleteNode,
   onRefresh,
   onOpenSettings,
@@ -127,6 +130,15 @@ export function Sidebar({
                   className="p-1 rounded-md text-paper-muted hover:text-paper-ink hover:bg-paper-active transition-colors cursor-pointer"
                 >
                   <FolderPlus className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onRenameNode(node)}
+                  title={`重命名文件夹「${node.name}」`}
+                  aria-label={`重命名文件夹 ${node.name}`}
+                  className="p-1 rounded-md text-paper-muted hover:text-paper-ink hover:bg-paper-active transition-colors cursor-pointer"
+                >
+                  <Pencil className="w-3.5 h-3.5" />
                 </button>
                 <button
                   type="button"
@@ -215,6 +227,15 @@ export function Sidebar({
           </button>
           <button
             type="button"
+            onClick={() => onRenameNode(node)}
+            title={`重命名「${node.name}」`}
+            aria-label={`重命名 ${node.name}`}
+            className="p-1 rounded-md text-paper-muted hover:text-paper-ink hover:bg-paper-active transition-colors cursor-pointer"
+          >
+            <Pencil className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
             onClick={() => onDeleteNode(node)}
             title={`删除「${node.name}」`}
             aria-label={`删除 ${node.name}`}
@@ -229,19 +250,19 @@ export function Sidebar({
 
   return (
     <>
-      {/* Mobile backdrop */}
-      {open && (
-        <div
-          className="fixed inset-0 z-30 bg-black/25 dark:bg-black/50 lg:hidden"
-          onClick={onCollapse}
-          aria-hidden="true"
-        />
-      )}
+      {/* Mobile drawer backdrop (< 768px) */}
+      <div
+        className={`fixed inset-0 z-30 bg-black/30 dark:bg-black/55 md:hidden transition-opacity duration-200 ${
+          open ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
+        }`}
+        onClick={onCollapse}
+        aria-hidden="true"
+      />
 
       <aside
         aria-label="笔记目录侧边栏"
-        className={`fixed lg:static inset-y-0 left-0 z-40 h-full w-[272px] shrink-0 bg-paper-sidebar border-r border-paper-border flex flex-col transition-transform duration-200 ease-out ${
-          open ? 'translate-x-0' : '-translate-x-full lg:hidden'
+        className={`fixed md:static inset-y-0 left-0 z-40 h-full w-[min(288px,84vw)] md:w-[272px] shrink-0 bg-paper-sidebar border-r border-paper-border flex flex-col safe-pt safe-pl transition-transform duration-200 ease-out shadow-xl md:shadow-none ${
+          open ? 'translate-x-0' : '-translate-x-full md:hidden'
         }`}
       >
         {/* Top brand & collapse */}
@@ -406,7 +427,7 @@ export function Sidebar({
         </div>
 
         {/* Bottom footer: Settings & Theme */}
-        <div className="p-2.5 border-t border-paper-border flex items-center gap-1.5 shrink-0">
+        <div className="p-2.5 pb-[calc(env(safe-area-inset-bottom,0px)+0.625rem)] border-t border-paper-border flex items-center gap-1.5 shrink-0">
           <button
             type="button"
             onClick={onOpenSettings}

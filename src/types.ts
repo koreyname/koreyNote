@@ -68,6 +68,11 @@ export interface DeleteModalState {
   node: DriveNode | null;
 }
 
+export interface RenameModalState {
+  open: boolean;
+  node: DriveNode | null;
+}
+
 export interface GasResponse<T = unknown> {
   success: boolean;
   data?: T;

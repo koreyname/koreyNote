@@ -42,17 +42,30 @@ export function EditorToolbar({
   onOpenNewMath,
 }: EditorToolbarProps) {
   const [headingOpen, setHeadingOpen] = useState(false);
+  const [menuPos, setMenuPos] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
   const dropdownRef = useRef<HTMLDivElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  const buttonRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     if (!headingOpen) return;
     const onOutside = (e: MouseEvent) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (
+        dropdownRef.current &&
+        !dropdownRef.current.contains(target) &&
+        (!menuRef.current || !menuRef.current.contains(target))
+      ) {
         setHeadingOpen(false);
       }
     };
+    const onClose = () => setHeadingOpen(false);
     window.addEventListener('mousedown', onOutside);
-    return () => window.removeEventListener('mousedown', onOutside);
+    window.addEventListener('resize', onClose);
+    return () => {
+      window.removeEventListener('mousedown', onOutside);
+      window.removeEventListener('resize', onClose);
+    };
   }, [headingOpen]);
 
   if (!editor) return null;
@@ -75,20 +88,33 @@ export function EditorToolbar({
         : 'text-paper-muted hover:text-paper-ink hover:bg-paper-hover'
     }`;
 
+  const toggleHeadingMenu = () => {
+    if (!headingOpen && buttonRef.current) {
+      const rect = buttonRef.current.getBoundingClientRect();
+      setMenuPos({
+        top: rect.bottom + 6,
+        left: Math.max(8, Math.min(rect.left, window.innerWidth - 140)),
+      });
+    }
+    setHeadingOpen((v) => !v);
+  };
+
   return (
     <div
       role="toolbar"
       aria-label="格式工具栏"
-      className="h-10 px-3 border-b border-paper-border bg-paper-bg flex items-center gap-1 overflow-x-auto shrink-0"
+      onScroll={() => headingOpen && setHeadingOpen(false)}
+      className="h-10 px-2.5 sm:px-3 border-b border-paper-border bg-paper-bg flex flex-nowrap items-center gap-1 overflow-x-auto no-scrollbar touch-pan-x shrink-0"
     >
       {/* Heading dropdown */}
       <div className="relative shrink-0" ref={dropdownRef}>
         <button
+          ref={buttonRef}
           type="button"
-          onClick={() => setHeadingOpen((v) => !v)}
+          onClick={toggleHeadingMenu}
           aria-haspopup="menu"
           aria-expanded={headingOpen}
-          className="h-7 px-2 rounded-md inline-flex items-center gap-1 text-[12.5px] font-medium text-paper-ink hover:bg-paper-hover transition-colors whitespace-nowrap cursor-pointer"
+          className="h-7 px-2 rounded-md inline-flex items-center gap-1 text-[12.5px] font-medium text-paper-ink hover:bg-paper-hover transition-colors whitespace-nowrap shrink-0 cursor-pointer"
         >
           <span>{activeHeadingLabel}</span>
           <ChevronDown className="w-3.5 h-3.5 text-paper-faint" />
@@ -96,8 +122,10 @@ export function EditorToolbar({
 
         {headingOpen && (
           <div
+            ref={menuRef}
             role="menu"
-            className="absolute left-0 top-full mt-1.5 z-40 w-[132px] py-1 rounded-xl bg-paper-elevated border border-paper-border shadow-md animate-fade-slide-in"
+            style={{ top: menuPos.top, left: menuPos.left }}
+            className="fixed z-50 w-[132px] py-1 rounded-xl bg-paper-elevated border border-paper-border shadow-md animate-fade-slide-in"
           >
             {HEADING_OPTIONS.map((opt) => {
               const isSelected = activeHeadingLevel === opt.level;

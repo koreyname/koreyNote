@@ -1,6 +1,7 @@
 import { Eye, EyeOff, Loader2, X } from 'lucide-react';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { ApiConfig, DriveNode, NodeType } from '../types';
+import { stripMdExtension } from '../utils/markdown';
 
 /* -------------------------------------------------------------------------
  * Settings Modal
@@ -419,6 +420,157 @@ export function ConfirmDeleteModal({
             <span>{deleting ? '删除中...' : '确认删除'}</span>
           </button>
         </div>
+      </div>
+    </div>
+  );
+}
+
+/* -------------------------------------------------------------------------
+ * Rename File / Folder Modal
+ * ------------------------------------------------------------------------- */
+interface RenameModalProps {
+  open: boolean;
+  node: DriveNode | null;
+  submitting: boolean;
+  errorMessage: string | null;
+  onConfirm: (newName: string) => void;
+  onClose: () => void;
+}
+
+export function RenameModal({
+  open,
+  node,
+  submitting,
+  errorMessage,
+  onConfirm,
+  onClose,
+}: RenameModalProps) {
+  const [name, setName] = useState('');
+  const [localError, setLocalError] = useState<string | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (open && node) {
+      const initial = node.type === 'file' ? stripMdExtension(node.name) : node.name;
+      setName(initial);
+      setLocalError(null);
+      window.requestAnimationFrame(() => {
+        inputRef.current?.focus();
+        inputRef.current?.select();
+      });
+    }
+  }, [open, node]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !submitting) onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, submitting, onClose]);
+
+  if (!open || !node) return null;
+
+  const isFile = node.type === 'file';
+  const originalBase = isFile ? stripMdExtension(node.name) : node.name;
+  const displayError = localError || errorMessage;
+
+  const handleSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    const trimmed = name.trim();
+    if (!trimmed) {
+      setLocalError(isFile ? '请输入笔记名称' : '请输入文件夹名称');
+      return;
+    }
+    if (/[\\/]/.test(trimmed)) {
+      setLocalError('名称中不能包含 / 或 \\ 等非法字符');
+      return;
+    }
+    const compareBase = isFile ? stripMdExtension(trimmed) : trimmed;
+    if (compareBase === originalBase) {
+      setLocalError(null);
+      onClose();
+      return;
+    }
+    setLocalError(null);
+    onConfirm(trimmed);
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/35 dark:bg-black/60 backdrop-blur-[2px]"
+      onClick={() => !submitting && onClose()}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="rename-modal-title"
+        className="w-full max-w-[400px] rounded-2xl bg-paper-elevated border border-paper-border shadow-lg animate-modal-in overflow-hidden"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="px-6 pt-5 pb-3.5 border-b border-paper-border flex items-center justify-between">
+          <h2 id="rename-modal-title" className="font-serif text-lg font-semibold text-paper-ink">
+            重命名{isFile ? '笔记' : '文件夹'}
+          </h2>
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={submitting}
+            aria-label="关闭弹窗"
+            className="p-1.5 rounded-lg text-paper-faint hover:text-paper-ink hover:bg-paper-hover transition-colors cursor-pointer disabled:opacity-50"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="px-6 py-4 flex flex-col gap-4">
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="rename-item-input" className="text-[13px] font-medium text-paper-ink">
+              新名称
+            </label>
+            <input
+              ref={inputRef}
+              id="rename-item-input"
+              type="text"
+              value={name}
+              onChange={(e) => {
+                setName(e.target.value);
+                if (localError) setLocalError(null);
+              }}
+              placeholder={isFile ? '输入新的笔记名称（自动补全 .md）' : '输入新的文件夹名称'}
+              className="w-full h-10 px-3 rounded-lg bg-paper-bg border border-paper-border text-[13.5px] text-paper-ink placeholder:text-paper-faint focus:outline-none focus:border-paper-accent transition-colors"
+            />
+            {isFile && (
+              <p className="text-[12px] text-paper-faint">保存后后端将自动补全 .md 后缀</p>
+            )}
+          </div>
+
+          {displayError && (
+            <div className="px-3 py-2 rounded-lg bg-[var(--danger-soft)] border border-[var(--danger)]/25 text-[12.5px] text-[var(--danger)] leading-snug">
+              {displayError}
+            </div>
+          )}
+
+          <div className="flex items-center justify-end gap-2 pt-1">
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={submitting}
+              className="h-9 px-4 rounded-lg border border-paper-border text-[13px] font-medium text-paper-muted hover:text-paper-ink hover:bg-paper-hover transition-colors cursor-pointer disabled:opacity-50"
+            >
+              取消
+            </button>
+            <button
+              type="submit"
+              disabled={submitting}
+              className="h-9 px-4 rounded-lg bg-paper-accent text-[#FAF7F2] dark:text-[#151311] text-[13px] font-medium hover:bg-paper-accent-hover transition-colors inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+            >
+              {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+              <span>{submitting ? '重命名中...' : '确认'}</span>
+            </button>
+          </div>
+        </form>
       </div>
     </div>
   );
