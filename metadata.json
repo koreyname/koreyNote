@@ -1,0 +1,6 @@
+{
+  "name": "纸笺 PaperNote",
+  "description": "暖纸护眼风格的在线 Markdown 笔记工作台，支持 Google Apps Script 直连 Google Drive 同步、分屏预览、LaTeX 公式、代码高亮与本地草稿防丢失。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
